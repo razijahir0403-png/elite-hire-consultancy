@@ -15,10 +15,7 @@ export const getAuthToken = () => {
 export const getClientAuditDocumentUrl = (clientId, docType, { download = false } = {}) => {
   if (!clientId || !docType) return '#';
   const token = getAuthToken();
-  const apiBase = (
-    import.meta.env.VITE_API_BASE_URL ||
-    (import.meta.env.PROD ? '/api' : 'http://localhost:5000/api')
-  ).replace(/\/$/, '');
+  const apiBase = import.meta.env.VITE_API_BASE_URL?.replace(/\/$/, '');
   const params = new URLSearchParams();
   if (token) params.set('token', token);
   if (download) params.set('download', '1');

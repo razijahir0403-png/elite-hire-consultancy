@@ -19,10 +19,16 @@ const Employees = React.lazy(() => import('../pages/Employees'));
 const Chat = React.lazy(() => import('../pages/Chat'));
 const SourcingAuditTrails = React.lazy(() => import('../pages/SourcingAuditTrails'));
 const ClientsAuditTrail = React.lazy(() => import('../pages/ClientsAuditTrail'));
+const Mail = React.lazy(() => import('../pages/Mail'));
 
 const AppRoutes = () => (
   <Suspense fallback={<div className="h-screen w-full flex items-center justify-center"><Spinner /></div>}>
-    <Routes>
+    <Routes
+      future={{
+        v7_startTransition: true,
+        v7_relativeSplatPath: true,
+      }}
+    >
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
 
@@ -48,6 +54,8 @@ const AppRoutes = () => (
         <Route path="payments" element={<Payments />} />
         <Route path="employees" element={<Employees />} />
         <Route path="chat" element={<Chat />} />
+        <Route path="mail" element={<Mail />} />
+        <Route path="mail/:folder" element={<Mail />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Route>
 

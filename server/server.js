@@ -37,6 +37,8 @@ const employeeRoutes = require('./routes/employeeRoutes');
 const attendanceRoutes = require('./routes/attendanceRoutes');
 const leaveRoutes = require('./routes/leaveRoutes');
 const chatRoutes = require('./routes/chatRoutes');
+const gmailRoutes = require('./routes/gmailRoutes');
+const gmailMailRoutes = require('./routes/gmailMailRoutes');
 const permissionRoutes = require('./routes/permissionRoutes');
 
 const cron = require('node-cron');
@@ -133,6 +135,8 @@ app.use('/api/attendance', attendanceRoutes);
 app.use('/api/leave', leaveRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/permission', permissionRoutes);
+app.use('/api/gmail', gmailRoutes);
+app.use('/api/gmail/mail', gmailMailRoutes);
 
 /* -------------------------- SERVE FRONTEND --------------------------- */
 

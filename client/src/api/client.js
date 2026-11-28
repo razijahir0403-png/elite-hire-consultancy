@@ -1,9 +1,8 @@
 import axios from 'axios';
 import { handleAuthFailure, isAuthRequest } from '../utils/authToken';
 
-// Get backend API URL from environment, fallback to relative path in production, and localhost in dev
-const API_URL = import.meta.env.VITE_API_BASE_URL ||
-  (import.meta.env.PROD ? '/api' : 'http://localhost:5000/api');
+// Get backend API URL from environment (set via .env.development or .env.production)
+const API_URL = import.meta.env.VITE_API_BASE_URL;
 
 const api = axios.create({
   baseURL: API_URL,

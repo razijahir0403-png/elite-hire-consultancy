@@ -15,7 +15,8 @@ import {
   Briefcase,
   MessageSquare,
   RotateCw,
-  Check
+  Check,
+  Mail as MailIcon,
 } from 'lucide-react';
 import rasLogo from '../assets/ras.jpeg';
 import Modal from './Modal';
@@ -223,6 +224,11 @@ const Sidebar = ({ isOpen, toggleSidebar }) => {
       name: 'Received Info',
       path: '/dashboard/received-info',
       icon: CheckSquare
+    },
+    {
+      name: 'Mail',
+      path: '/dashboard/mail',
+      icon: MailIcon
     },
     ...(isAdmin ? [
       {

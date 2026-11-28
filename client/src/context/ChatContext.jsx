@@ -11,10 +11,8 @@ const getSocketUrl = () => {
   if (envUrl) {
     return envUrl.replace(/\/api\/?$/, '');
   }
-  if (import.meta.env.PROD) {
-    return window.location.origin;
-  }
-  return 'http://localhost:5000';
+  // Fallback: use current origin (works for both local and production when served from same host)
+  return window.location.origin;
 };
 
 // Reusable AudioContext singleton to prevent browser audio context exhaustion
