@@ -125,9 +125,26 @@ const Analytics = () => {
   const fetchRecords = async () => {
     setLoading(true);
     try {
-      const statusParam = queueFilter
-        ? ANALYTICS_QUEUE_MAP[queueFilter].join(',')
-        : statusFilter;
+      let statusParam = '';
+
+      if (queueFilter && statusFilter) {
+        // Both queue and status filter selected - check if status is in queue's statuses
+        const queueStatuses = ANALYTICS_QUEUE_MAP[queueFilter] || [];
+        const selectedStatus = Number(statusFilter);
+        if (queueStatuses.includes(selectedStatus)) {
+          statusParam = statusFilter; // Use the selected status since it's in the queue
+        } else {
+          // Selected status not in this queue - return empty results
+          statusParam = '-1'; // Invalid status that won't match any records
+        }
+      } else if (queueFilter) {
+        // Only queue selected - use all queue statuses
+        statusParam = ANALYTICS_QUEUE_MAP[queueFilter].join(',');
+      } else {
+        // No queue selected - use status filter (or empty)
+        statusParam = statusFilter;
+      }
+
       const { data } = await api.get('/analytics', {
         params: {
           page,
@@ -271,6 +288,7 @@ const Analytics = () => {
   // Select a dashboard queue card to filter records
   const handleCardClick = (queue) => {
     setQueueFilter(queueFilter === queue ? null : queue);
+    setStatusFilter(''); // Clear status filter when queue changes to avoid stale filters
     setPage(1);
   };
 
