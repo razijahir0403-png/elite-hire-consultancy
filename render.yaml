@@ -23,4 +23,12 @@ services:
       - key: JWT_EXPIRES_IN
         value: 1y
       - key: CLIENT_URL
+        value: https://elite-hire-consultancy.vercel.app
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_REDIRECT_URI
+        value: https://elite-hire-consultancy.onrender.com/api/gmail/oauth/callback
+      - key: ENCRYPTION_KEY
         sync: false

@@ -3,10 +3,19 @@ const GmailConnection = require('../models/GmailConnection');
 const { encrypt, decrypt } = require('../config/encryption');
 const AppError = require('../utils/AppError');
 
+const requiredGoogleEnv = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_REDIRECT_URI'];
+const missingGoogleEnv = requiredGoogleEnv.filter((key) => !process.env[key]);
+if (missingGoogleEnv.length > 0) {
+  throw new Error(
+    `Missing required Gmail OAuth environment variables: ${missingGoogleEnv.join(', ')}. ` +
+      'Configure these on the backend (Render) environment. Secret values are not logged.'
+  );
+}
+
 const oAuth2Client = new google.auth.OAuth2(
-  process.env.GMAIL_CLIENT_ID,
-  process.env.GMAIL_CLIENT_SECRET,
-  process.env.GMAIL_CALLBACK_URL
+  process.env.GOOGLE_CLIENT_ID,
+  process.env.GOOGLE_CLIENT_SECRET,
+  process.env.GOOGLE_REDIRECT_URI
 );
 
 const SCOPES = [
@@ -21,6 +30,8 @@ const generateAuthUrl = (state) => {
     prompt: 'consent',
     scope: SCOPES,
     state,
+    response_type: 'code',
+    redirect_uri: process.env.GOOGLE_REDIRECT_URI,
   });
 };
 

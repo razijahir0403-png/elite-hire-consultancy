@@ -4,8 +4,8 @@ const { getUploadsRoot } = require('../utils/clientDocumentPaths');
 
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
-const requiredAlways = ['MONGO_URI'];
-const requiredInProduction = ['JWT_SECRET'];
+const requiredAlways = ['MONGO_URI', 'GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_REDIRECT_URI'];
+const requiredInProduction = ['JWT_SECRET', 'CLIENT_URL'];
 
 const validateEnv = () => {
   const required = [...requiredAlways];
