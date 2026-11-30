@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+﻿import React, { useEffect, useState, useMemo } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import {
@@ -9,6 +9,7 @@ import {
   User,
   Calendar,
   Building2,
+  Handshake,
   MapPin,
   Mail,
   Phone,
@@ -809,7 +810,7 @@ const SourcingAuditTrails = () => {
             </span>
           </button>
 
-          {/* 3. Company Profile */}
+          {/* 3. Tie-Up Proposal */}
           <button
             type="button"
             onClick={() => {
@@ -820,9 +821,9 @@ const SourcingAuditTrails = () => {
             className="flex flex-col items-center justify-center p-3.5 rounded-xl border border-slate-200 hover:border-[#00B96B] bg-slate-50/70 hover:bg-[#D5F5E7]/40 text-[#07566A] transition-all group shadow-2xs hover:shadow-xs active:scale-[0.98] cursor-pointer"
           >
             <div className="w-9 h-9 rounded-xl bg-white border border-slate-200 group-hover:border-[#00B96B]/50 flex items-center justify-center text-[#07566A] group-hover:text-[#00B96B] mb-2 shadow-2xs transition-colors">
-              <Building2 size={18} />
+              <Handshake size={18} />
             </div>
-            <span className="text-xs font-bold text-center">Company Profile</span>
+            <span className="text-xs font-bold text-center">Tie-Up Proposal</span>
             <span className="text-[10px] text-slate-400 font-medium mt-0.5">
               {hasUploadedDoc(record?.companyProfile) ? 'Document Available' : 'No Docs'}
             </span>

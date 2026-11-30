@@ -114,7 +114,7 @@ export const RecruitmentStatus = {
   4: 'Mis-Matched',
   5: 'Message Forwarded',
   6: 'E Mail Sent',
-  7: 'Call Received',
+  7: 'Calls Received',
   8: 'Placed Call',
   9: 'Applied by Portal',
   10: 'Issue with Applying',
@@ -129,7 +129,7 @@ export const RecruitmentStatus = {
   19: 'Internal Note',
   20: 'Info Updated',
   21: 'Message Received',
-  22: 'Need an Help',
+  22: 'Need Help',
   23: 'Sent Follow up Message',
   24: 'On-Hold',
   25: 'Documents Upload Needed',
@@ -251,10 +251,12 @@ export const getStatusBadgeClass = (type, code) => {
   return typeMap[key] || 'bg-slate-50 text-slate-600 border-slate-200';
 };
 
-export const recruitmentFilterOptions = Object.entries(RecruitmentStatus).map(([value, label]) => ({
-  label,
-  value: Number(value),
-}));
+export const recruitmentFilterOptions = Object.entries(RecruitmentStatus)
+  .filter(([value]) => ![2, 3, 4, 5, 11, 12, 20, 23].includes(Number(value)))
+  .map(([value, label]) => ({
+    label,
+    value: Number(value),
+  }));
 
 /**
  * Helper to determine if a history item is a Workflow Status update event.

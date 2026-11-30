@@ -35,10 +35,12 @@ import StatusBadge from '../components/StatusBadge';
 import SearchableDropdown from '../components/SearchableDropdown';
 import { formatDateDDMMYYYY, formatDateTimeDDMMYYYY } from '../utils/dateFormatter';
 
-// Queue name → Analytics workflow status codes (current status only)
+const ANALYTICS_STATUS_OPTIONS = recruitmentFilterOptions.filter(
+  (o) => ![2, 3, 4, 5, 11, 12, 20, 23].includes(o.value)
+);
 const ANALYTICS_QUEUE_MAP = {
   Novation: [30, 1],
-  'In Progress': [0, 2, 3, 5, 6, 7, 8, 12, 14, 16, 19, 20, 21, 26, 28, 29],
+  'In Progress': [0, 6, 7, 8, 14, 16, 19, 21, 26, 28, 29],
   Cancellation: [15, 18],
   'Need Help': [22],
   Documentation: [25, 27],
@@ -857,7 +859,7 @@ const Analytics = () => {
                   <SearchableDropdown
                     value={formData.status}
                     onChange={() => { }}
-                    options={recruitmentFilterOptions}
+options={ANALYTICS_STATUS_OPTIONS}
                     placeholder="Select"
                     emptyOptionLabel="New Info"
                     emptyOptionValue=""

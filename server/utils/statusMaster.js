@@ -138,7 +138,7 @@ const RecruitmentStatusLabel = {
   4: 'Mis-Matched',
   5: 'Message Forwarded',
   6: 'E Mail Sent',
-  7: 'Call Received',
+  7: 'Calls Received',
   8: 'Placed Call',
   9: 'Applied by Portal',
   10: 'Issue with Applying',
@@ -153,7 +153,7 @@ const RecruitmentStatusLabel = {
   19: 'Internal Note',
   20: 'Info Updated',
   21: 'Message Received',
-  22: 'Need an Help',
+  22: 'Need Help',
   23: 'Sent Follow up Message',
   24: 'On-Hold',
   25: 'Documents Upload Needed',
@@ -205,10 +205,12 @@ const toReceivedInfoStatusCode = (value, fallback = RECEIVED_INFO_STATUS.NEW_INF
 };
 
 const recruitmentFilterOptions = () =>
-  Object.entries(RecruitmentStatusLabel).map(([value, label]) => ({
-    label,
-    value: Number(value),
-  }));
+  Object.entries(RecruitmentStatusLabel)
+    .filter(([value]) => ![2, 3, 4, 5, 11, 12, 20, 23].includes(Number(value)))
+    .map(([value, label]) => ({
+      label,
+      value: Number(value),
+    }));
 
 
 const isWorkflowStatusHistory = (item) => {
