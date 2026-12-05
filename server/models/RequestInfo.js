@@ -24,6 +24,10 @@ const statusHistorySchema = new mongoose.Schema(
       type: String,
       default: 'workflow_status',
     },
+    crStatus: {
+      type: mongoose.Schema.Types.Mixed,
+      default: null,
+    },
   },
   { _id: true }
 );
@@ -155,6 +159,8 @@ const requestInfoSchema = new mongoose.Schema(
       urRequest: { type: Boolean, default: false },
       cancelled: { type: Boolean, default: false },
       completed: { type: Boolean, default: false },
+      paymentCompleted: { type: Boolean, default: false },
+      urgentRequest: { type: Boolean, default: false },
     },
     activeCondition: {
       type: String,

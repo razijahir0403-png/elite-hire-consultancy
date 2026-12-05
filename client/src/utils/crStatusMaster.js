@@ -10,6 +10,7 @@ export const CR_STATUS = {
   CANCELLED: 9,
   COMPLETED: 10,
   PAYMENT_COMPLETED: 11,
+  URGENT_REQUEST: 12,
 };
 
 export const CR_STATUS_MAP = {
@@ -24,6 +25,7 @@ export const CR_STATUS_MAP = {
   9: 'Cancelled',
   10: 'Completed',
   11: 'Payment Completed',
+  12: 'Urgent Request',
 };
 
 export const CR_KEY_TO_CODE = {
@@ -38,6 +40,7 @@ export const CR_KEY_TO_CODE = {
   cancelled: 9,
   completed: 10,
   paymentCompleted: 11,
+  urgentRequest: 12,
 };
 
 export const CR_CODE_TO_KEY = {
@@ -52,6 +55,7 @@ export const CR_CODE_TO_KEY = {
   9: 'cancelled',
   10: 'completed',
   11: 'paymentCompleted',
+  12: 'urgentRequest',
 };
 
 export const CR_LABEL_TO_CODE = {
@@ -69,6 +73,7 @@ export const CR_LABEL_TO_CODE = {
   'cancelled': 9,
   'completed': 10,
   'payment completed': 11,
+  'urgent request': 12,
 };
 
 export const CR_STATUS_OPTIONS = [
@@ -83,6 +88,7 @@ export const CR_STATUS_OPTIONS = [
   { value: 9, label: 'Cancelled', key: 'cancelled', desc: 'Sourcing action or pipeline status cancelled' },
   { value: 10, label: 'Completed', key: 'completed', desc: 'All requirements verified and fulfilled' },
   { value: 11, label: 'Payment Completed', key: 'paymentCompleted', desc: 'Payment has been completed successfully' },
+  { value: 12, label: 'Urgent Request', key: 'urgentRequest', desc: 'High-priority sourcing request requiring immediate attention' },
 ];
 
 /**
@@ -94,14 +100,14 @@ export const toCrStatusCode = (input) => {
     return null;
   }
 
-  // If already a valid number 1-11
-  if (typeof input === 'number' && Number.isInteger(input) && input >= 1 && input <= 11) {
+  // If already a valid number 1-12
+  if (typeof input === 'number' && Number.isInteger(input) && input >= 1 && input <= 12) {
     return input;
   }
 
   const str = String(input).trim();
   const num = parseInt(str, 10);
-  if (!isNaN(num) && Number.isInteger(num) && num >= 1 && num <= 11 && String(num) === str) {
+  if (!isNaN(num) && Number.isInteger(num) && num >= 1 && num <= 12 && String(num) === str) {
     return num;
   }
 

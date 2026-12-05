@@ -140,7 +140,7 @@ router.route('/')
 
 router.route('/:id')
   .get(requestInfoValidators.idParam, validate, getAnalyticsById)
-  .put(requestInfoValidators.update, validate, updateAnalytics)
+  .put(adminOnly, requestInfoValidators.update, validate, updateAnalytics)
   .delete(requestInfoValidators.idParam, validate, adminOnly, deleteAnalytics);
 
 module.exports = router;

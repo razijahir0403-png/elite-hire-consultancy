@@ -12,6 +12,7 @@ import {
   ChevronUp,
   ChevronDown,
   X,
+  AlertCircle,
   FileText,
   Download,
   RefreshCw,
@@ -40,11 +41,12 @@ const ANALYTICS_STATUS_OPTIONS = recruitmentFilterOptions.filter(
 );
 const ANALYTICS_QUEUE_MAP = {
   Novation: [30, 1],
-  'In Progress': [0, 6, 7, 8, 14, 16, 19, 21, 26, 28, 29],
+  'In Progress': [0, 6, 7, 8, 14, 16, 19, 21, 26, 29],
   Cancellation: [15, 18],
   'Need Help': [22],
-  Documentation: [25, 27],
+  Documentation: [25],
   Completed: [13],
+  'Required Session': [27, 28],
 };
 
 const QUEUE_ICONS = {
@@ -54,6 +56,7 @@ const QUEUE_ICONS = {
   'Need Help': HelpCircle,
   Documentation: FileText,
   Completed: CheckCircle2,
+  'Required Session': AlertCircle,
 };
 
 const QUEUE_GRADIENTS = {
@@ -63,6 +66,7 @@ const QUEUE_GRADIENTS = {
   'Need Help': 'from-[#A78BFA] to-[#7C3AED]',
   Documentation: 'from-[#F0F9FF] to-[#0284C7]',
   Completed: 'from-[#D9FFF0] to-[#00D98B]',
+  'Required Session': 'from-[#FECACA] to-[#DC2626]',
 };
 
 const QUEUE_ICON_STYLES = {
@@ -72,6 +76,7 @@ const QUEUE_ICON_STYLES = {
   'Need Help': 'text-[#7C3AED] dark:text-purple-400 bg-[#F5F3FF] dark:bg-purple-950/40 border-[#8B5CF6]/30 dark:border-[#8B5CF6]/40',
   Documentation: 'text-[#0369A1] dark:text-sky-400 bg-[#F0F9FF] dark:bg-sky-950/40 border-[#38BDF8]/30 dark:border-[#38BDF8]/40',
   Completed: 'text-[#00B96B] dark:text-emerald-400 bg-[#D9FFF0] dark:bg-[#0E3D48] border-[#00D98B]/30 dark:border-[#00D98B]/40',
+  'Required Session': 'text-[#DC2626] dark:text-red-400 bg-[#FEE2E2] dark:bg-red-950/40 border-[#DC2626]/30 dark:border-[#DC2626]/40',
 };
 
 const Analytics = () => {
@@ -444,42 +449,39 @@ const Analytics = () => {
       </div>
 
       {/* Queue Dashboard Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-7 gap-2 w-full">
         {Object.entries(QUEUE_ICONS).map(([queue, Icon]) => {
           const count = queueCounts[queue] ?? 0;
           const isSelected = queueFilter === queue;
           const Gradient = QUEUE_GRADIENTS[queue];
           const iconStyle = QUEUE_ICON_STYLES[queue];
+          const accentHex = (iconStyle.match(/text-\[(#[0-9A-Fa-f]+)\]/) || [])[1] || '#00B96B';
           return (
             <div
               key={queue}
               onClick={() => handleCardClick(queue)}
-              className={`group cursor-pointer bg-white dark:bg-[#16202E] rounded-2xl border border-[#D8E9E2] dark:border-[#273548] shadow-xs transition-all duration-300 flex flex-col justify-between overflow-hidden hover:-translate-y-1 ${isSelected ? 'border-[#00B96B] shadow-[0_14px_30px_-6px_rgba(0,217,139,0.2)]' : 'hover:border-[#00D98B]/60 hover:shadow-[0_14px_30px_-6px_rgba(0,217,139,0.2)]'}`}
+                             className={`group cursor-pointer flex-1 min-w-0 bg-white dark:bg-[#16202E] rounded-2xl border border-[#D8E9E2] dark:border-[#273548] shadow-xs transition-all duration-300 flex flex-col justify-between overflow-hidden hover:-translate-y-1 ${isSelected ? 'border-2 shadow-lg' : 'hover:border-[#00D98B]/60 hover:shadow-[0_14px_30px_-6px_rgba(0,217,139,0.2)]'}`}
+               style={isSelected ? { borderColor: accentHex, backgroundColor: accentHex + '12' } : undefined}
             >
               {/* Top Accent Gradient Line */}
               <div className={`h-1.5 w-full bg-gradient-to-r ${Gradient}`} />
 
-              <div className="p-5 flex flex-col justify-between flex-1">
-                <div className="flex items-start justify-between">
-                  <div className={`p-2.5 rounded-xl border flex items-center justify-center shadow-xs ${iconStyle}`}>
-                    <Icon size={18} />
-                  </div>
-                  {isSelected && (
-                    <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-1 rounded-full bg-[#00B96B]/10 text-[#00B96B] border border-[#00B96B]/20">
-                      Active
-                    </span>
-                  )}
-                </div>
+               <div className="p-3 flex flex-col justify-between flex-1">
+                 <div className="flex items-center justify-between">
+                   <div className={`p-2.5 rounded-xl border flex items-center justify-center shadow-xs ${iconStyle}`}>
+                     <Icon size={18} />
+                   </div>
+                   <span className={`text-2xl font-black tracking-tight block ${iconStyle.split(' ').slice(0,2).join(' ')}`}>
+                     {count}
+                   </span>
+                 </div>
 
-                <div className="mt-5 flex items-baseline justify-between">
-                  <span className="text-[10px] text-[#526B70] dark:text-slate-400 font-bold uppercase tracking-wider block">
-                    {queue}
-                  </span>
-                  <span className="text-3xl font-black text-[#07566A] dark:text-white tracking-tight block">
-                    {count}
-                  </span>
-                </div>
-              </div>
+                 <div className="mt-4 text-center">
+                   <span className={`text-[10px] font-bold uppercase tracking-wider block ${iconStyle.split(' ').slice(0,2).join(' ')}`}>
+                     {queue}
+                   </span>
+                 </div>
+               </div>
             </div>
           );
         })}
@@ -655,13 +657,20 @@ const Analytics = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 bg-white text-xs">
-                {records.map((r) => (
-                  <tr key={r._id} className={`transition-colors ${r.ageInDays >= 25 ? 'warning-row' : 'hover:bg-[#D9FFF0]/25'}`}>
-                    <td className="px-6 py-4 font-extrabold text-brand-800 whitespace-nowrap min-w-[130px]">{r.idnumber}</td>
-                    <td className="px-6 py-4 font-bold text-slate-900 whitespace-nowrap min-w-[140px]">{r.domain}</td>
-                    <td className="px-6 py-4 text-slate-700 font-medium whitespace-nowrap min-w-[160px]">{r.companyName || '—'}</td>
-                    <td className="px-6 py-4 text-slate-600 whitespace-nowrap min-w-[130px]">{r.location}</td>
-                    <td className="px-6 py-4 text-slate-600 whitespace-nowrap min-w-[180px]">
+                {records.map((r) => {
+                  const urgent = r?.crStatusCode === 12 || r?.crStatus === 'Urgent Request' || r?.activeCondition === 'Urgent Request' || r?.conditionsRequired?.urgentRequest === true;
+                  return (
+                  <tr key={r._id} className={`transition-colors border-l-4 ${urgent ? 'bg-red-50 border-l-red-500 hover:bg-red-100/70' : r.ageInDays >= 25 ? 'warning-row border-l-transparent' : 'border-l-transparent hover:bg-[#D9FFF0]/25'}`}>
+                    <td className={`px-6 py-4 font-extrabold text-brand-800 whitespace-nowrap min-w-[130px] ${urgent ? 'bg-red-50' : ''}`}>
+                      <div className="flex items-center gap-2 whitespace-nowrap">
+                        {urgent && <AlertCircle size={12} className="text-red-600" />}
+                        {r.idnumber}
+                      </div>
+                    </td>
+                    <td className={`px-6 py-4 font-bold text-slate-900 whitespace-nowrap min-w-[140px] ${urgent ? 'bg-red-50' : ''}`}>{r.domain}</td>
+                    <td className={`px-6 py-4 text-slate-700 font-medium whitespace-nowrap min-w-[160px] ${urgent ? 'bg-red-50' : ''}`}>{r.companyName || '—'}</td>
+                    <td className={`px-6 py-4 text-slate-600 whitespace-nowrap min-w-[130px] ${urgent ? 'bg-red-50' : ''}`}>{r.location}</td>
+                    <td className={`px-6 py-4 text-slate-600 whitespace-nowrap min-w-[180px] ${urgent ? 'bg-red-50' : ''}`}>
                       <div className="font-semibold text-slate-800">{r.resourcePerson || '—'}</div>
                       {r.email && (
                         <div className="text-[10px] text-slate-500 whitespace-nowrap font-normal">
@@ -670,23 +679,25 @@ const Analytics = () => {
                       )}
                       <div className="text-[10px] text-slate-450">{normalizeContactNumber(r.contactNumber) || '—'}</div>
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap min-w-[130px]">
+                    <td className={`px-6 py-4 whitespace-nowrap min-w-[130px] ${urgent ? 'bg-red-50' : ''}`}>
                       <StatusBadge status={r.status} type="recruitment" />
                     </td>
-                    <td className="px-6 py-4 text-slate-500 whitespace-nowrap min-w-[140px]">
+                    <td className={`px-6 py-4 text-slate-500 whitespace-nowrap min-w-[140px] ${urgent ? 'bg-red-50' : ''}`}>
                       <div className="text-[10px] text-slate-700 font-medium">{formatDateDDMMYYYY(r.updatedOn)}</div>
                       <div className="text-[9px] text-slate-400">By {r.updatedBy}</div>
                     </td>
-                    <td className="px-6 py-4 text-right whitespace-nowrap min-w-[140px]">
+                    <td className={`px-6 py-4 text-right whitespace-nowrap min-w-[140px] ${urgent ? 'bg-red-50' : ''}`}>
                       <div className="flex items-center justify-end space-x-1.5">
-                        {/* Edit Action */}
-                        <button
-                          onClick={() => handleEditClick(r)}
-                          className="p-1.5 bg-slate-50 border border-slate-200 hover:border-brand-300 hover:text-brand-800 hover:bg-brand-50 rounded-lg transition-all text-slate-500"
-                          title="Edit Main Fields"
-                        >
-                          <Edit2 size={13} />
-                        </button>
+                        {/* Edit Action (Admin only) */}
+                        {isAdmin && (
+                          <button
+                            onClick={() => handleEditClick(r)}
+                            className="p-1.5 bg-slate-50 border border-slate-200 hover:border-brand-300 hover:text-brand-800 hover:bg-brand-50 rounded-lg transition-all text-slate-500"
+                            title="Edit Main Fields"
+                          >
+                            <Edit2 size={13} />
+                          </button>
+                        )}
                         {/* Delete Action */}
                         {isAdmin && (
                           <button
@@ -708,7 +719,8 @@ const Analytics = () => {
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>

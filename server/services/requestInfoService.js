@@ -213,11 +213,12 @@ const getRequestInfos = async (queryParams) => {
 
 const ANALYTICS_QUEUE_MAP = {
   Novation: [30, 1],
-  'In Progress': [0, 2, 3, 5, 6, 7, 8, 12, 14, 16, 19, 20, 21, 26, 28, 29],
+  'In Progress': [0, 2, 3, 5, 6, 7, 8, 12, 14, 16, 19, 20, 21, 26, 29],
   Cancellation: [15, 18],
   'Need Help': [22],
-  Documentation: [25, 27],
+  Documentation: [25],
   Completed: [13],
+  'Required Session': [27, 28],
 };
 
 const getAnalyticsQueueCounts = async () => {
@@ -405,7 +406,11 @@ const getStatusHistory = async (id, { all = false } = {}) => {
     throw new AppError('Record not found', 404);
   }
   const history = Array.isArray(record.statusHistory) ? record.statusHistory : [];
-  const filtered = all ? history : history.filter(isWorkflowStatusHistory);
+  const filtered = all
+    ? history
+    : history.filter(
+        (item) => isWorkflowStatusHistory(item) || item?.eventType === 'cr_status_update'
+      );
   const mapped = filtered.map((item) => {
     const raw = item.toObject ? item.toObject() : { ...item };
     const statusCode = toRecruitmentStatusCode(raw.status);
@@ -608,7 +613,7 @@ const updateConditions = async (id, payload = {}, editorName) => {
   if (payload.crStatus !== undefined && payload.crStatus !== null && payload.crStatus !== '') {
     statusCode = toCrStatusCode(payload.crStatus);
     if (!statusCode && payload.crStatus !== 'NA') {
-      throw new AppError('Invalid CR Status. Value must be an integer between 1 and 10.', 400);
+      throw new AppError('Invalid CR Status. Value must be an integer between 1 and 12.', 400);
     }
   } else if (payload.activeCondition !== undefined && payload.activeCondition !== null) {
     const raw = String(payload.activeCondition).trim();
@@ -660,6 +665,20 @@ const updateConditions = async (id, payload = {}, editorName) => {
   record.updatedBy = editorName;
   record.updatedOn = new Date();
 
+  // Record history ONLY when a CR Status toggle is switched ON (statusCode set).
+  // Switching a toggle OFF (statusCode null) must NOT create any history record.
+  if (statusCode) {
+    record.statusHistory = record.statusHistory || [];
+    record.statusHistory.push({
+      status: record.status || 0,
+      description: activeLabel,
+      eventType: 'cr_status_update',
+      updatedBy: editorName,
+      updatedOn: new Date(),
+      crStatus: statusCode,
+    });
+  }
+
   const saved = await record.save();
   return normalizeRequestRecord(saved);
 };
@@ -708,7 +727,7 @@ const updateCrStatus = async (id, payload, editorName, file) => {
   if (rawStatus !== undefined && rawStatus !== null && rawStatus !== '') {
     statusCode = toCrStatusCode(rawStatus);
     if (!statusCode && rawStatus !== 'NA') {
-      throw new AppError('CR Status must be an integer between 1 and 10.', 400);
+      throw new AppError('CR Status must be an integer between 1 and 12.', 400);
     }
   }
 
@@ -749,6 +768,7 @@ const updateCrStatus = async (id, payload, editorName, file) => {
       eventType: 'cr_status_update',
       updatedBy: editorName,
       updatedOn: new Date(),
+      crStatus: statusCode,
     });
   }
 

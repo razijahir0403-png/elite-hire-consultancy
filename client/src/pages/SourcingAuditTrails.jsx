@@ -31,7 +31,8 @@ import {
   Check,
   AlertTriangle,
   X,
-  Trash2
+  Trash2,
+  Link2
 } from 'lucide-react';
 import api from '../api';
 import { useAuth } from '../hooks/useAuth';
@@ -98,7 +99,10 @@ const SourcingAuditTrails = () => {
   const [isRequestLetterOpen, setIsRequestLetterOpen] = useState(false);
   const [isUrlLetterOpen, setIsUrlLetterOpen] = useState(false);
   const [isCompanyProfileOpen, setIsCompanyProfileOpen] = useState(false);
-  const [isEmailPackOpen, setIsEmailPackOpen] = useState(false);
+  const [isPortalLinkOpen, setIsPortalLinkOpen] = useState(false);
+  const [portalLinkSetting, setPortalLinkSetting] = useState({ name: 'Portal Link', status: 1 });
+  const [portalLinkForm, setPortalLinkForm] = useState({ name: 'Portal Link', status: 1 });
+  const [savingPortalLink, setSavingPortalLink] = useState(false);
   const [isConditionsOpen, setIsConditionsOpen] = useState(false);
   const [isRemarksOpen, setIsRemarksOpen] = useState(false);
   // History Delete Confirmation State (Admin only)
@@ -196,6 +200,21 @@ const SourcingAuditTrails = () => {
     };
   }, [id]);
 
+  // Load the saved Portal Link status when the Audit Trail screen loads
+  useEffect(() => {
+    const fetchPortalLinkSetting = async () => {
+      try {
+        const { data } = await api.get('/portal-link');
+        if (data) {
+          setPortalLinkSetting({ name: data.name || 'Portal Link', status: data.status ? 1 : 0 });
+        }
+      } catch (error) {
+        console.error('Error fetching portal link setting:', error);
+      }
+    };
+    fetchPortalLinkSetting();
+  }, []);
+
   // Reset page when search or status filter changes
   useEffect(() => {
     setPage(1);
@@ -225,6 +244,16 @@ const SourcingAuditTrails = () => {
     return new Date() < deadlineEndOfDay;
   }, [record?.crStatus, record?.activeCondition, record?.onHoldDeadline, record?.conditionsRequired?.onHold]);
 
+  // Determine if the Urgent Request popup should be displayed for this record
+  const isUrgentRequestVisible = useMemo(() => {
+    if (!record) return false;
+    return (
+      record.crStatus === 'Urgent Request' ||
+      record.activeCondition === 'Urgent Request' ||
+      record.conditionsRequired?.urgentRequest === true
+    );
+  }, [record?.crStatus, record?.activeCondition, record?.conditionsRequired?.urgentRequest]);
+
   // Latest updated remark for the selected record
   const latestRemark = useMemo(() => {
     if (Array.isArray(record?.remarksHistory) && record.remarksHistory.length > 0) {
@@ -240,7 +269,11 @@ const SourcingAuditTrails = () => {
 
   // Filtered & Sorted history list
   const filteredHistory = useMemo(() => {
-    let result = Array.isArray(historyList) ? historyList.filter(isWorkflowStatusHistory) : [];
+    let result = Array.isArray(historyList)
+      ? historyList.filter(
+        (item) => isWorkflowStatusHistory(item) || item?.eventType === 'cr_status_update'
+      )
+      : [];
 
     if (statusFilter !== '') {
       result = result.filter((item) => Number(item.status) === Number(statusFilter));
@@ -442,6 +475,32 @@ const SourcingAuditTrails = () => {
     setIsConditionsOpen(true);
   };
 
+  // Open Portal Link settings modal with the current saved values
+  const handleOpenPortalLink = () => {
+    setPortalLinkForm({ name: portalLinkSetting.name, status: portalLinkSetting.status });
+    setIsPortalLinkOpen(true);
+  };
+
+  // Save the Portal Link status to the database
+  const handleSavePortalLink = async () => {
+    setSavingPortalLink(true);
+    try {
+      const { data } = await api.put('/portal-link', {
+        name: portalLinkForm.name,
+        status: portalLinkForm.status,
+      });
+      // Update the card only after a successful save
+      setPortalLinkSetting({ name: data.name || 'Portal Link', status: data.status ? 1 : 0 });
+      setIsPortalLinkOpen(false);
+      toast.success('Portal Link settings saved.');
+    } catch (error) {
+      console.error('Portal link save error:', error);
+      toast.error(error.response?.data?.message || 'Failed to save Portal Link settings.');
+    } finally {
+      setSavingPortalLink(false);
+    }
+  };
+
   // Toggle single condition (mutually exclusive numeric selection)
   const handleToggleCondition = (code) => {
     setSelectedCondition((prev) => (prev === code ? null : code));
@@ -472,6 +531,17 @@ const SourcingAuditTrails = () => {
       });
 
       setRecord(data);
+
+      // Immediately reflect the newly saved CR Status history in the Audit Trail
+      // table using the latest history returned by the save API (no page refresh).
+      // Replacing the whole list prevents duplicate entries.
+      if (Array.isArray(data?.statusHistory)) {
+        setHistoryList(data.statusHistory);
+      } else {
+        await fetchData(true);
+      }
+      setPage(1);
+
       toast.success(
         activeLabel
           ? `Condition updated to "${activeLabel}" and CR Status persisted.`
@@ -590,8 +660,8 @@ const SourcingAuditTrails = () => {
             <button
               onClick={() => setViewMode('timeline')}
               className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${viewMode === 'timeline'
-                  ? 'bg-white text-[#07566A] shadow-xs'
-                  : 'text-slate-500 hover:text-slate-800'
+                ? 'bg-white text-[#07566A] shadow-xs'
+                : 'text-slate-500 hover:text-slate-800'
                 }`}
               title="Timeline View"
             >
@@ -601,8 +671,8 @@ const SourcingAuditTrails = () => {
             <button
               onClick={() => setViewMode('table')}
               className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${viewMode === 'table'
-                  ? 'bg-white text-[#07566A] shadow-xs'
-                  : 'text-slate-500 hover:text-slate-800'
+                ? 'bg-white text-[#07566A] shadow-xs'
+                : 'text-slate-500 hover:text-slate-800'
                 }`}
               title="Table View"
             >
@@ -704,17 +774,36 @@ const SourcingAuditTrails = () => {
 
           {/* On-Hold Active Warning Banner */}
           {isOnHoldWarningVisible && (
-            <div className="mt-4 p-3.5  from-amber-50 via-amber-50/90 to-amber-100/60 border border-amber-300 rounded-xl flex items-center space-x-3 text-amber-900 shadow-2xs animate-fade-in">
+            <div className="mt-4 p-3.5 bg-gradient-to-r from-amber-50 via-amber-50/90 to-amber-100/60 border border-amber-300 rounded-xl flex items-center space-x-3 text-amber-900 shadow-2xs animate-fade-in">
               <div className="w-8 h-8 rounded-lg bg-amber-100 border border-amber-300 flex items-center justify-center text-amber-700 flex-shrink-0">
                 <AlertTriangle size={18} className="animate-pulse" />
               </div>
               <div className="overflow-hidden">
-                <p className="text-xs font-black tracking-tight text-amber-950 text-red-600">
+                <p className="text-xs font-black tracking-tight text-amber-950 text-yellow-600">
                   Current item is on-hold until {formatDeadlineDate(record.onHoldDeadline)}.
                 </p>
-                <p className="text-[11px] text-amber-800 font-medium mt-0.5 text-red-600">
+                <p className="text-[11px] text-amber-800 font-medium mt-0.5 text-yellow-600">
                   Active deadline registered in Conditions Required. Sourcing actions are temporarily paused.
                 </p>
+              </div>
+            </div>
+          )}
+
+          {/* Urgent Request Active Popup (record-specific, On-Hold style) */}
+          {isUrgentRequestVisible && (
+            <div className="mt-4 p-3.5 bg-gradient-to-r from-red-50 via-red-50/90 to-red-100/60 border border-red-300 rounded-xl space-y-2 text-red-900 shadow-2xs animate-fade-in">
+              <div className="flex items-center space-x-3">
+                <div className="w-8 h-8 rounded-lg bg-red-100 border border-red-300 flex items-center justify-center text-red-600 flex-shrink-0">
+                  <AlertTriangle size={18} className="animate-pulse" />
+                </div>
+                <div className="overflow-hidden">
+                  <p className="text-xs font-black tracking-tight text-red-700">
+                    Urgent Request raised for this record.
+                  </p>
+                  <p className="text-[11px] text-red-700 font-medium mt-0.5">
+                    High-priority sourcing request requiring immediate attention.
+                  </p>
+                </div>
               </div>
             </div>
           )}
@@ -829,18 +918,21 @@ const SourcingAuditTrails = () => {
             </span>
           </button>
 
-          {/* 4. Email Pack */}
+          {/* 4. Portal Link */}
           <button
             type="button"
-            onClick={() => setIsEmailPackOpen(true)}
+            onClick={handleOpenPortalLink}
             className="flex flex-col items-center justify-center p-3.5 rounded-xl border border-slate-200 hover:border-[#00B96B] bg-slate-50/70 hover:bg-[#D5F5E7]/40 text-[#07566A] transition-all group shadow-2xs hover:shadow-xs active:scale-[0.98] cursor-pointer"
           >
             <div className="w-9 h-9 rounded-xl bg-white border border-slate-200 group-hover:border-[#00B96B]/50 flex items-center justify-center text-[#07566A] group-hover:text-[#00B96B] mb-2 shadow-2xs transition-colors">
-              <Mail size={18} />
+              <Link2 size={18} />
             </div>
-            <span className="text-xs font-bold text-center">Email Pack</span>
-            <span className="text-[10px] text-amber-600 font-semibold mt-0.5">
-              On Progress
+            <span className="text-xs font-bold text-center">Portal Link</span>
+            <span
+              className={`text-[10px] font-semibold mt-0.5 ${portalLinkSetting.status ? 'text-[#047857]' : 'text-red-600'
+                }`}
+            >
+              {portalLinkSetting.status ? 'Active' : 'Inactive'}
             </span>
           </button>
 
@@ -1031,8 +1123,8 @@ const SourcingAuditTrails = () => {
                     {/* Node Circle on Timeline */}
                     <div
                       className={`absolute -left-[31px] sm:-left-[39px] top-1.5 w-4 h-4 rounded-full border-2 border-white shadow-sm flex items-center justify-center transition-transform group-hover:scale-125 ${isLatest
-                          ? 'bg-[#00B96B] ring-4 ring-[#00B96B]/20 animate-pulse'
-                          : 'bg-[#07566A]'
+                        ? 'bg-[#00B96B] ring-4 ring-[#00B96B]/20 animate-pulse'
+                        : 'bg-[#07566A]'
                         }`}
                     />
 
@@ -1041,7 +1133,15 @@ const SourcingAuditTrails = () => {
                       {/* Header: Status badge, Transition #, and Timestamp */}
                       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-2 border-b border-slate-200/60">
                         <div className="flex items-center space-x-2 flex-wrap gap-y-1">
-                          <StatusBadge status={hist.status} type="recruitment" />
+                          {hist.eventType === 'cr_status_update' ? (
+                            <span className="px-2.5 py-1 text-xs font-extrabold rounded-lg bg-[#D9FFF0] text-[#047857] border border-[#00D98B]/40 shadow-2xs inline-block">
+                              {getCrStatusLabel(hist.crStatus) !== 'NA'
+                                ? getCrStatusLabel(hist.crStatus)
+                                : hist.description || 'CR Status'}
+                            </span>
+                          ) : (
+                            <StatusBadge status={hist.status} type="recruitment" />
+                          )}
                           {isLatest && (
                             <span className="px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide rounded-md bg-[#D9FFF0] text-[#047857] border border-[#00D98B]/30">
                               Latest State
@@ -1053,21 +1153,21 @@ const SourcingAuditTrails = () => {
                         </div>
 
                         <div className="flex items-center space-x-2">
-                        <div className="flex items-center space-x-1.5 text-xs text-slate-500 font-medium">
-                          <Calendar size={13} className="text-[#00B96B]" />
-                          <span>{formatDateTimeDDMMYYYY(hist.updatedOn)}</span>
+                          <div className="flex items-center space-x-1.5 text-xs text-slate-500 font-medium">
+                            <Calendar size={13} className="text-[#00B96B]" />
+                            <span>{formatDateTimeDDMMYYYY(hist.updatedOn)}</span>
+                          </div>
+                          {isAdmin && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteHistoryClick(hist)}
+                              className="p-1 bg-slate-50 border border-slate-200 hover:border-red-300 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all text-slate-400 cursor-pointer ml-1"
+                              title="Delete History Record"
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          )}
                         </div>
-                        {isAdmin && (
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteHistoryClick(hist)}
-                            className="p-1 bg-slate-50 border border-slate-200 hover:border-red-300 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all text-slate-400 cursor-pointer ml-1"
-                            title="Delete History Record"
-                          >
-                            <Trash2 size={12} />
-                          </button>
-                        )}
-                      </div>
                       </div>
 
                       {/* Description / Reasoning Note */}
@@ -1102,7 +1202,7 @@ const SourcingAuditTrails = () => {
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/70 text-slate-500 font-bold uppercase tracking-wider text-[11px]">
                   {/* <th className="py-3 px-4">#</th> */}
-                  <th className="py-3 px-4">Workflow Status</th>
+                  <th className="py-3 px-4">Workflow Status / CR Status</th>
                   <th className="py-3 px-4">Description / Comment</th>
                   <th className="py-3 px-4">Updated By</th>
                   <th className="py-3 px-4">Date & Time</th>
@@ -1126,7 +1226,13 @@ const SourcingAuditTrails = () => {
                       </td> */}
 
                       <td className="py-3.5 px-4 whitespace-nowrap">
-                        <span className="text-xs text-slate-600">{getStatusLabel('recruitment', hist.status)}</span>
+                        <span className="text-xs text-slate-600">
+                          {hist.eventType === 'cr_status_update'
+                            ? (getCrStatusLabel(hist.crStatus) !== 'NA'
+                              ? getCrStatusLabel(hist.crStatus)
+                              : hist.description || 'CR Status')
+                            : getStatusLabel('recruitment', hist.status)}
+                        </span>
                       </td>
                       <td className="py-3.5 px-4 max-w-md">
                         <p className="text-xs text-slate-700 leading-relaxed font-normal whitespace-pre-wrap">
@@ -1239,130 +1345,150 @@ const SourcingAuditTrails = () => {
           />
         ) : (
           <div className="space-y-5 text-slate-800">
-          {/* Current Document View */}
-          <div>
-            <h4 className="text-xs font-bold text-slate-600 uppercase tracking-wider mb-2">
-              Uploaded Document
-            </h4>
-            {hasUploadedDoc(record?.requestLetter) ? (
-              <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl flex items-center justify-between gap-3">
-                <div className="flex items-center space-x-3 overflow-hidden">
-                  <div className="w-10 h-10 rounded-xl bg-[#D9FFF0] border border-[#00D98B]/30 flex items-center justify-center text-[#047857] flex-shrink-0">
-                    <FileText size={20} />
+            {/* Current Document View */}
+            <div>
+              <h4 className="text-xs font-bold text-slate-600 uppercase tracking-wider mb-2">
+                Uploaded Document
+              </h4>
+              {hasUploadedDoc(record?.requestLetter) ? (
+                <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl flex items-center justify-between gap-3">
+                  <div className="flex items-center space-x-3 overflow-hidden">
+                    <div className="w-10 h-10 rounded-xl bg-[#D9FFF0] border border-[#00D98B]/30 flex items-center justify-center text-[#047857] flex-shrink-0">
+                      <FileText size={20} />
+                    </div>
+                    <div className="overflow-hidden">
+                      <h5 className="text-xs font-bold text-slate-800 truncate" title={record.requestLetter.fileName || record.requestLetter.name}>
+                        {record.requestLetter.fileName || record.requestLetter.name || 'Request-Letter'}
+                      </h5>
+                      <p className="text-[11px] text-slate-400 mt-0.5">
+                        {(record.requestLetter.fileSize || record.requestLetter.size)
+                          ? `${((record.requestLetter.fileSize || record.requestLetter.size) / 1024).toFixed(1)} KB`
+                          : 'Attached'}{' '}
+                        • {formatDateDDMMYYYY(record.requestLetter.uploadedAt)}
+                        {record.requestLetter.uploadedBy && ` • By ${record.requestLetter.uploadedBy}`}
+                      </p>
+                    </div>
                   </div>
-                  <div className="overflow-hidden">
-                    <h5 className="text-xs font-bold text-slate-800 truncate" title={record.requestLetter.fileName || record.requestLetter.name}>
-                      {record.requestLetter.fileName || record.requestLetter.name || 'Request-Letter'}
-                    </h5>
-                    <p className="text-[11px] text-slate-400 mt-0.5">
-                      {(record.requestLetter.fileSize || record.requestLetter.size)
-                        ? `${((record.requestLetter.fileSize || record.requestLetter.size) / 1024).toFixed(1)} KB`
-                        : 'Attached'}{' '}
-                      • {formatDateDDMMYYYY(record.requestLetter.uploadedAt)}
-                      {record.requestLetter.uploadedBy && ` • By ${record.requestLetter.uploadedBy}`}
-                    </p>
-                  </div>
-                </div>
 
-                <div className="flex items-center space-x-1.5 flex-shrink-0">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setPreviewDoc({
-                        docType: 'request-letter',
-                        fileName: record.requestLetter.fileName || record.requestLetter.name || 'Request-Letter',
-                        apiUrl: `/analytics/${record?._id}/document/request-letter?t=${record?.requestLetter?.uploadedAt ? new Date(record.requestLetter.uploadedAt).getTime() : Date.now()}`,
-                        onDownload: () =>
-                          downloadAnalyticsDocument(
-                            record?._id,
-                            'request-letter',
-                            record.requestLetter.fileName || record.requestLetter.name || 'Request-Letter'
-                          ),
-                      })
-                    }
-                    className="p-2 bg-white border border-slate-200 hover:bg-[#D5F5E7] text-[#07566A] rounded-xl text-xs font-bold transition-all shadow-xs flex items-center space-x-1 cursor-pointer"
-                    title="View Document"
-                  >
-                    <Eye size={14} />
-                    <span className="hidden sm:inline">View</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      downloadAnalyticsDocument(
-                        record?._id,
-                        'request-letter',
-                        record.requestLetter.fileName || record.requestLetter.name || 'Request-Letter'
-                      )
-                    }
-                    className="p-2 bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 rounded-xl text-xs font-bold transition-all shadow-xs flex items-center space-x-1 cursor-pointer"
-                    title="Download Document"
-                  >
-                    <Download size={14} />
-                    <span className="hidden sm:inline">Download</span>
-                  </button>
-                  {isAdmin && (
+                  <div className="flex items-center space-x-1.5 flex-shrink-0">
                     <button
                       type="button"
                       onClick={() =>
-                        handleDeleteDocument(
+                        setPreviewDoc({
+                          docType: 'request-letter',
+                          fileName: record.requestLetter.fileName || record.requestLetter.name || 'Request-Letter',
+                          apiUrl: `/analytics/${record?._id}/document/request-letter?t=${record?.requestLetter?.uploadedAt ? new Date(record.requestLetter.uploadedAt).getTime() : Date.now()}`,
+                          onDownload: () =>
+                            downloadAnalyticsDocument(
+                              record?._id,
+                              'request-letter',
+                              record.requestLetter.fileName || record.requestLetter.name || 'Request-Letter'
+                            ),
+                        })
+                      }
+                      className="p-2 bg-white border border-slate-200 hover:bg-[#D5F5E7] text-[#07566A] rounded-xl text-xs font-bold transition-all shadow-xs flex items-center space-x-1 cursor-pointer"
+                      title="View Document"
+                    >
+                      <Eye size={14} />
+                      <span className="hidden sm:inline">View</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadAnalyticsDocument(
+                          record?._id,
                           'request-letter',
                           record.requestLetter.fileName || record.requestLetter.name || 'Request-Letter'
                         )
                       }
-                      className="p-2 bg-white border border-slate-200 hover:bg-red-50 hover:border-red-300 text-slate-500 hover:text-red-600 rounded-xl text-xs font-bold transition-all shadow-xs flex items-center space-x-1 cursor-pointer"
-                      title="Delete Document"
+                      className="p-2 bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 rounded-xl text-xs font-bold transition-all shadow-xs flex items-center space-x-1 cursor-pointer"
+                      title="Download Document"
                     >
-                      <Trash2 size={14} />
-                      <span className="hidden sm:inline">Delete</span>
+                      <Download size={14} />
+                      <span className="hidden sm:inline">Download</span>
                     </button>
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleDeleteDocument(
+                            'request-letter',
+                            record.requestLetter.fileName || record.requestLetter.name || 'Request-Letter'
+                          )
+                        }
+                        className="p-2 bg-white border border-slate-200 hover:bg-red-50 hover:border-red-300 text-slate-500 hover:text-red-600 rounded-xl text-xs font-bold transition-all shadow-xs flex items-center space-x-1 cursor-pointer"
+                        title="Delete Document"
+                      >
+                        <Trash2 size={14} />
+                        <span className="hidden sm:inline">Delete</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="py-6 px-4 bg-slate-50 border border-dashed border-slate-200 rounded-2xl text-center space-y-1.5">
+                  <div className="w-9 h-9 mx-auto rounded-full bg-slate-100 text-slate-400 flex items-center justify-center">
+                    <FileQuestion size={18} />
+                  </div>
+                  <p className="text-xs font-extrabold text-slate-600">No Docs Uploaded</p>
+                  <p className="text-[11px] text-slate-400">There is currently no Request Letter attached to this record.</p>
+                </div>
+              )}
+            </div>
+
+            {/* Upload Section - Available only to Admin users */}
+            {isAdmin ? (
+              <div className="pt-3 border-t border-slate-100 space-y-3">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                    {hasUploadedDoc(record?.requestLetter) ? 'Replace Request Letter' : 'Upload Request Letter'}
+                  </label>
+                  <span className="text-[11px] font-semibold text-slate-400">
+                    Max size: <strong className="text-slate-600">150 KB</strong>
+                  </span>
+                </div>
+
+                <div className="space-y-2">
+                  <input
+                    type="file"
+                    accept=".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg"
+                    onChange={(e) => handleFileSelect(e, setRequestLetterFile, setRequestLetterError)}
+                    className="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-[#D5F5E7] file:text-[#07566A] hover:file:bg-[#00D98B]/20 cursor-pointer border border-slate-200 rounded-xl p-1.5 bg-slate-50"
+                  />
+                  {requestLetterError && (
+                    <p className="text-xs text-red-600 font-semibold">{requestLetterError}</p>
                   )}
+                  {requestLetterFile && !requestLetterError && (
+                    <div className="flex items-center justify-between text-xs text-slate-600 bg-[#EAF8F3] p-2.5 rounded-xl border border-[#00B96B]/30">
+                      <span className="truncate font-medium">{requestLetterFile.name}</span>
+                      <span className="font-bold text-[#00B96B] flex-shrink-0 ml-2">
+                        {(requestLetterFile.size / 1024).toFixed(1)} KB
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-end space-x-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsRequestLetterOpen(false)}
+                    className="px-4 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-bold rounded-xl transition-all cursor-pointer"
+                  >
+                    Close
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleUploadRequestLetter}
+                    disabled={!requestLetterFile || !!requestLetterError || uploadingRequestLetter}
+                    className="flex items-center space-x-1.5 px-4 py-2 bg-gradient-to-r from-[#00D98B] to-[#00B96B] text-[#07566A] font-extrabold text-xs rounded-xl shadow-xs hover:shadow-sm disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer"
+                  >
+                    <Upload size={14} className={uploadingRequestLetter ? 'animate-bounce' : ''} />
+                    <span>{uploadingRequestLetter ? 'Uploading...' : 'Upload Document'}</span>
+                  </button>
                 </div>
               </div>
             ) : (
-              <div className="py-6 px-4 bg-slate-50 border border-dashed border-slate-200 rounded-2xl text-center space-y-1.5">
-                <div className="w-9 h-9 mx-auto rounded-full bg-slate-100 text-slate-400 flex items-center justify-center">
-                  <FileQuestion size={18} />
-                </div>
-                <p className="text-xs font-extrabold text-slate-600">No Docs Uploaded</p>
-                <p className="text-[11px] text-slate-400">There is currently no Request Letter attached to this record.</p>
-              </div>
-            )}
-          </div>
-
-          {/* Upload Section - Available only to Admin users */}
-          {isAdmin ? (
-            <div className="pt-3 border-t border-slate-100 space-y-3">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-                  {hasUploadedDoc(record?.requestLetter) ? 'Replace Request Letter' : 'Upload Request Letter'}
-                </label>
-                <span className="text-[11px] font-semibold text-slate-400">
-                  Max size: <strong className="text-slate-600">150 KB</strong>
-                </span>
-              </div>
-
-              <div className="space-y-2">
-                <input
-                  type="file"
-                  accept=".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg"
-                  onChange={(e) => handleFileSelect(e, setRequestLetterFile, setRequestLetterError)}
-                  className="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-[#D5F5E7] file:text-[#07566A] hover:file:bg-[#00D98B]/20 cursor-pointer border border-slate-200 rounded-xl p-1.5 bg-slate-50"
-                />
-                {requestLetterError && (
-                  <p className="text-xs text-red-600 font-semibold">{requestLetterError}</p>
-                )}
-                {requestLetterFile && !requestLetterError && (
-                  <div className="flex items-center justify-between text-xs text-slate-600 bg-[#EAF8F3] p-2.5 rounded-xl border border-[#00B96B]/30">
-                    <span className="truncate font-medium">{requestLetterFile.name}</span>
-                    <span className="font-bold text-[#00B96B] flex-shrink-0 ml-2">
-                      {(requestLetterFile.size / 1024).toFixed(1)} KB
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              <div className="flex items-center justify-end space-x-2 pt-2">
+              <div className="pt-3 border-t border-slate-100 flex justify-end">
                 <button
                   type="button"
                   onClick={() => setIsRequestLetterOpen(false)}
@@ -1370,29 +1496,9 @@ const SourcingAuditTrails = () => {
                 >
                   Close
                 </button>
-                <button
-                  type="button"
-                  onClick={handleUploadRequestLetter}
-                  disabled={!requestLetterFile || !!requestLetterError || uploadingRequestLetter}
-                  className="flex items-center space-x-1.5 px-4 py-2 bg-gradient-to-r from-[#00D98B] to-[#00B96B] text-[#07566A] font-extrabold text-xs rounded-xl shadow-xs hover:shadow-sm disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer"
-                >
-                  <Upload size={14} className={uploadingRequestLetter ? 'animate-bounce' : ''} />
-                  <span>{uploadingRequestLetter ? 'Uploading...' : 'Upload Document'}</span>
-                </button>
               </div>
-            </div>
-          ) : (
-            <div className="pt-3 border-t border-slate-100 flex justify-end">
-              <button
-                type="button"
-                onClick={() => setIsRequestLetterOpen(false)}
-                className="px-4 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-bold rounded-xl transition-all cursor-pointer"
-              >
-                Close
-              </button>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
         )}
       </Modal>
 
@@ -1415,130 +1521,150 @@ const SourcingAuditTrails = () => {
           />
         ) : (
           <div className="space-y-5 text-slate-800">
-          {/* Current Document View */}
-          <div>
-            <h4 className="text-xs font-bold text-slate-600 uppercase tracking-wider mb-2">
-              Uploaded Document
-            </h4>
-            {hasUploadedDoc(record?.urlLetter) ? (
-              <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl flex items-center justify-between gap-3">
-                <div className="flex items-center space-x-3 overflow-hidden">
-                  <div className="w-10 h-10 rounded-xl bg-[#D9FFF0] border border-[#00D98B]/30 flex items-center justify-center text-[#047857] flex-shrink-0">
-                    <FileCode size={20} />
+            {/* Current Document View */}
+            <div>
+              <h4 className="text-xs font-bold text-slate-600 uppercase tracking-wider mb-2">
+                Uploaded Document
+              </h4>
+              {hasUploadedDoc(record?.urlLetter) ? (
+                <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl flex items-center justify-between gap-3">
+                  <div className="flex items-center space-x-3 overflow-hidden">
+                    <div className="w-10 h-10 rounded-xl bg-[#D9FFF0] border border-[#00D98B]/30 flex items-center justify-center text-[#047857] flex-shrink-0">
+                      <FileCode size={20} />
+                    </div>
+                    <div className="overflow-hidden">
+                      <h5 className="text-xs font-bold text-slate-800 truncate" title={record.urlLetter.fileName || record.urlLetter.name}>
+                        {record.urlLetter.fileName || record.urlLetter.name || 'URL-Letter'}
+                      </h5>
+                      <p className="text-[11px] text-slate-400 mt-0.5">
+                        {(record.urlLetter.fileSize || record.urlLetter.size)
+                          ? `${((record.urlLetter.fileSize || record.urlLetter.size) / 1024).toFixed(1)} KB`
+                          : 'Attached'}{' '}
+                        • {formatDateDDMMYYYY(record.urlLetter.uploadedAt)}
+                        {record.urlLetter.uploadedBy && ` • By ${record.urlLetter.uploadedBy}`}
+                      </p>
+                    </div>
                   </div>
-                  <div className="overflow-hidden">
-                    <h5 className="text-xs font-bold text-slate-800 truncate" title={record.urlLetter.fileName || record.urlLetter.name}>
-                      {record.urlLetter.fileName || record.urlLetter.name || 'URL-Letter'}
-                    </h5>
-                    <p className="text-[11px] text-slate-400 mt-0.5">
-                      {(record.urlLetter.fileSize || record.urlLetter.size)
-                        ? `${((record.urlLetter.fileSize || record.urlLetter.size) / 1024).toFixed(1)} KB`
-                        : 'Attached'}{' '}
-                      • {formatDateDDMMYYYY(record.urlLetter.uploadedAt)}
-                      {record.urlLetter.uploadedBy && ` • By ${record.urlLetter.uploadedBy}`}
-                    </p>
-                  </div>
-                </div>
 
-                <div className="flex items-center space-x-1.5 flex-shrink-0">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setPreviewDoc({
-                        docType: 'url-letter',
-                        fileName: record.urlLetter.fileName || record.urlLetter.name || 'URL-Letter',
-                        apiUrl: `/analytics/${record?._id}/document/url-letter?t=${record?.urlLetter?.uploadedAt ? new Date(record.urlLetter.uploadedAt).getTime() : Date.now()}`,
-                        onDownload: () =>
-                          downloadAnalyticsDocument(
-                            record?._id,
-                            'url-letter',
-                            record.urlLetter.fileName || record.urlLetter.name || 'URL-Letter'
-                          ),
-                      })
-                    }
-                    className="p-2 bg-white border border-slate-200 hover:bg-[#D5F5E7] text-[#07566A] rounded-xl text-xs font-bold transition-all shadow-xs flex items-center space-x-1 cursor-pointer"
-                    title="View Document"
-                  >
-                    <Eye size={14} />
-                    <span className="hidden sm:inline">View</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      downloadAnalyticsDocument(
-                        record?._id,
-                        'url-letter',
-                        record.urlLetter.fileName || record.urlLetter.name || 'URL-Letter'
-                      )
-                    }
-                    className="p-2 bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 rounded-xl text-xs font-bold transition-all shadow-xs flex items-center space-x-1 cursor-pointer"
-                    title="Download Document"
-                  >
-                    <Download size={14} />
-                    <span className="hidden sm:inline">Download</span>
-                  </button>
-                  {isAdmin && (
+                  <div className="flex items-center space-x-1.5 flex-shrink-0">
                     <button
                       type="button"
                       onClick={() =>
-                        handleDeleteDocument(
+                        setPreviewDoc({
+                          docType: 'url-letter',
+                          fileName: record.urlLetter.fileName || record.urlLetter.name || 'URL-Letter',
+                          apiUrl: `/analytics/${record?._id}/document/url-letter?t=${record?.urlLetter?.uploadedAt ? new Date(record.urlLetter.uploadedAt).getTime() : Date.now()}`,
+                          onDownload: () =>
+                            downloadAnalyticsDocument(
+                              record?._id,
+                              'url-letter',
+                              record.urlLetter.fileName || record.urlLetter.name || 'URL-Letter'
+                            ),
+                        })
+                      }
+                      className="p-2 bg-white border border-slate-200 hover:bg-[#D5F5E7] text-[#07566A] rounded-xl text-xs font-bold transition-all shadow-xs flex items-center space-x-1 cursor-pointer"
+                      title="View Document"
+                    >
+                      <Eye size={14} />
+                      <span className="hidden sm:inline">View</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadAnalyticsDocument(
+                          record?._id,
                           'url-letter',
                           record.urlLetter.fileName || record.urlLetter.name || 'URL-Letter'
                         )
                       }
-                      className="p-2 bg-white border border-slate-200 hover:bg-red-50 hover:border-red-300 text-slate-500 hover:text-red-600 rounded-xl text-xs font-bold transition-all shadow-xs flex items-center space-x-1 cursor-pointer"
-                      title="Delete Document"
+                      className="p-2 bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 rounded-xl text-xs font-bold transition-all shadow-xs flex items-center space-x-1 cursor-pointer"
+                      title="Download Document"
                     >
-                      <Trash2 size={14} />
-                      <span className="hidden sm:inline">Delete</span>
+                      <Download size={14} />
+                      <span className="hidden sm:inline">Download</span>
                     </button>
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleDeleteDocument(
+                            'url-letter',
+                            record.urlLetter.fileName || record.urlLetter.name || 'URL-Letter'
+                          )
+                        }
+                        className="p-2 bg-white border border-slate-200 hover:bg-red-50 hover:border-red-300 text-slate-500 hover:text-red-600 rounded-xl text-xs font-bold transition-all shadow-xs flex items-center space-x-1 cursor-pointer"
+                        title="Delete Document"
+                      >
+                        <Trash2 size={14} />
+                        <span className="hidden sm:inline">Delete</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="py-6 px-4 bg-slate-50 border border-dashed border-slate-200 rounded-2xl text-center space-y-1.5">
+                  <div className="w-9 h-9 mx-auto rounded-full bg-slate-100 text-slate-400 flex items-center justify-center">
+                    <FileQuestion size={18} />
+                  </div>
+                  <p className="text-xs font-extrabold text-slate-600">No Docs Uploaded</p>
+                  <p className="text-[11px] text-slate-400">There is currently no URL Letter attached to this record.</p>
+                </div>
+              )}
+            </div>
+
+            {/* Upload Section - Available only to Admin users */}
+            {isAdmin ? (
+              <div className="pt-3 border-t border-slate-100 space-y-3">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                    {hasUploadedDoc(record?.urlLetter) ? 'Replace URL Letter' : 'Upload URL Letter'}
+                  </label>
+                  <span className="text-[11px] font-semibold text-slate-400">
+                    Max size: <strong className="text-slate-600">150 KB</strong>
+                  </span>
+                </div>
+
+                <div className="space-y-2">
+                  <input
+                    type="file"
+                    accept=".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg"
+                    onChange={(e) => handleFileSelect(e, setUrlLetterFile, setUrlLetterError)}
+                    className="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-[#D5F5E7] file:text-[#07566A] hover:file:bg-[#00D98B]/20 cursor-pointer border border-slate-200 rounded-xl p-1.5 bg-slate-50"
+                  />
+                  {urlLetterError && (
+                    <p className="text-xs text-red-600 font-semibold">{urlLetterError}</p>
                   )}
+                  {urlLetterFile && !urlLetterError && (
+                    <div className="flex items-center justify-between text-xs text-slate-600 bg-[#EAF8F3] p-2.5 rounded-xl border border-[#00B96B]/30">
+                      <span className="truncate font-medium">{urlLetterFile.name}</span>
+                      <span className="font-bold text-[#00B96B] flex-shrink-0 ml-2">
+                        {(urlLetterFile.size / 1024).toFixed(1)} KB
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-end space-x-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsUrlLetterOpen(false)}
+                    className="px-4 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-bold rounded-xl transition-all cursor-pointer"
+                  >
+                    Close
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleUploadUrlLetter}
+                    disabled={!urlLetterFile || !!urlLetterError || uploadingUrlLetter}
+                    className="flex items-center space-x-1.5 px-4 py-2 bg-gradient-to-r from-[#00D98B] to-[#00B96B] text-[#07566A] font-extrabold text-xs rounded-xl shadow-xs hover:shadow-sm disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer"
+                  >
+                    <Upload size={14} className={uploadingUrlLetter ? 'animate-bounce' : ''} />
+                    <span>{uploadingUrlLetter ? 'Uploading...' : 'Upload Document'}</span>
+                  </button>
                 </div>
               </div>
             ) : (
-              <div className="py-6 px-4 bg-slate-50 border border-dashed border-slate-200 rounded-2xl text-center space-y-1.5">
-                <div className="w-9 h-9 mx-auto rounded-full bg-slate-100 text-slate-400 flex items-center justify-center">
-                  <FileQuestion size={18} />
-                </div>
-                <p className="text-xs font-extrabold text-slate-600">No Docs Uploaded</p>
-                <p className="text-[11px] text-slate-400">There is currently no URL Letter attached to this record.</p>
-              </div>
-            )}
-          </div>
-
-          {/* Upload Section - Available only to Admin users */}
-          {isAdmin ? (
-            <div className="pt-3 border-t border-slate-100 space-y-3">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-                  {hasUploadedDoc(record?.urlLetter) ? 'Replace URL Letter' : 'Upload URL Letter'}
-                </label>
-                <span className="text-[11px] font-semibold text-slate-400">
-                  Max size: <strong className="text-slate-600">150 KB</strong>
-                </span>
-              </div>
-
-              <div className="space-y-2">
-                <input
-                  type="file"
-                  accept=".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg"
-                  onChange={(e) => handleFileSelect(e, setUrlLetterFile, setUrlLetterError)}
-                  className="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-[#D5F5E7] file:text-[#07566A] hover:file:bg-[#00D98B]/20 cursor-pointer border border-slate-200 rounded-xl p-1.5 bg-slate-50"
-                />
-                {urlLetterError && (
-                  <p className="text-xs text-red-600 font-semibold">{urlLetterError}</p>
-                )}
-                {urlLetterFile && !urlLetterError && (
-                  <div className="flex items-center justify-between text-xs text-slate-600 bg-[#EAF8F3] p-2.5 rounded-xl border border-[#00B96B]/30">
-                    <span className="truncate font-medium">{urlLetterFile.name}</span>
-                    <span className="font-bold text-[#00B96B] flex-shrink-0 ml-2">
-                      {(urlLetterFile.size / 1024).toFixed(1)} KB
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              <div className="flex items-center justify-end space-x-2 pt-2">
+              <div className="pt-3 border-t border-slate-100 flex justify-end">
                 <button
                   type="button"
                   onClick={() => setIsUrlLetterOpen(false)}
@@ -1546,29 +1672,9 @@ const SourcingAuditTrails = () => {
                 >
                   Close
                 </button>
-                <button
-                  type="button"
-                  onClick={handleUploadUrlLetter}
-                  disabled={!urlLetterFile || !!urlLetterError || uploadingUrlLetter}
-                  className="flex items-center space-x-1.5 px-4 py-2 bg-gradient-to-r from-[#00D98B] to-[#00B96B] text-[#07566A] font-extrabold text-xs rounded-xl shadow-xs hover:shadow-sm disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer"
-                >
-                  <Upload size={14} className={uploadingUrlLetter ? 'animate-bounce' : ''} />
-                  <span>{uploadingUrlLetter ? 'Uploading...' : 'Upload Document'}</span>
-                </button>
               </div>
-            </div>
-          ) : (
-            <div className="pt-3 border-t border-slate-100 flex justify-end">
-              <button
-                type="button"
-                onClick={() => setIsUrlLetterOpen(false)}
-                className="px-4 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-bold rounded-xl transition-all cursor-pointer"
-              >
-                Close
-              </button>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
         )}
       </Modal>
 
@@ -1591,130 +1697,150 @@ const SourcingAuditTrails = () => {
           />
         ) : (
           <div className="space-y-5 text-slate-800">
-          {/* Current Document View */}
-          <div>
-            <h4 className="text-xs font-bold text-slate-600 uppercase tracking-wider mb-2">
-              Uploaded Document
-            </h4>
-            {hasUploadedDoc(record?.companyProfile) ? (
-              <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl flex items-center justify-between gap-3">
-                <div className="flex items-center space-x-3 overflow-hidden">
-                  <div className="w-10 h-10 rounded-xl bg-[#D9FFF0] border border-[#00D98B]/30 flex items-center justify-center text-[#047857] flex-shrink-0">
-                    <FileText size={20} />
+            {/* Current Document View */}
+            <div>
+              <h4 className="text-xs font-bold text-slate-600 uppercase tracking-wider mb-2">
+                Uploaded Document
+              </h4>
+              {hasUploadedDoc(record?.companyProfile) ? (
+                <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl flex items-center justify-between gap-3">
+                  <div className="flex items-center space-x-3 overflow-hidden">
+                    <div className="w-10 h-10 rounded-xl bg-[#D9FFF0] border border-[#00D98B]/30 flex items-center justify-center text-[#047857] flex-shrink-0">
+                      <FileText size={20} />
+                    </div>
+                    <div className="overflow-hidden">
+                      <h5 className="text-xs font-bold text-slate-800 truncate" title={record.companyProfile.fileName || record.companyProfile.name}>
+                        {record.companyProfile.fileName || record.companyProfile.name || 'Company-Profile'}
+                      </h5>
+                      <p className="text-[11px] text-slate-400 mt-0.5">
+                        {(record.companyProfile.fileSize || record.companyProfile.size)
+                          ? `${((record.companyProfile.fileSize || record.companyProfile.size) / 1024).toFixed(1)} KB`
+                          : 'Attached'}{' '}
+                        • {formatDateDDMMYYYY(record.companyProfile.uploadedAt)}
+                        {record.companyProfile.uploadedBy && ` • By ${record.companyProfile.uploadedBy}`}
+                      </p>
+                    </div>
                   </div>
-                  <div className="overflow-hidden">
-                    <h5 className="text-xs font-bold text-slate-800 truncate" title={record.companyProfile.fileName || record.companyProfile.name}>
-                      {record.companyProfile.fileName || record.companyProfile.name || 'Company-Profile'}
-                    </h5>
-                    <p className="text-[11px] text-slate-400 mt-0.5">
-                      {(record.companyProfile.fileSize || record.companyProfile.size)
-                        ? `${((record.companyProfile.fileSize || record.companyProfile.size) / 1024).toFixed(1)} KB`
-                        : 'Attached'}{' '}
-                      • {formatDateDDMMYYYY(record.companyProfile.uploadedAt)}
-                      {record.companyProfile.uploadedBy && ` • By ${record.companyProfile.uploadedBy}`}
-                    </p>
-                  </div>
-                </div>
 
-                <div className="flex items-center space-x-1.5 flex-shrink-0">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setPreviewDoc({
-                        docType: 'company-profile',
-                        fileName: record.companyProfile.fileName || record.companyProfile.name || 'Company-Profile',
-                        apiUrl: `/analytics/${record?._id}/document/company-profile?t=${record?.companyProfile?.uploadedAt ? new Date(record.companyProfile.uploadedAt).getTime() : Date.now()}`,
-                        onDownload: () =>
-                          downloadAnalyticsDocument(
-                            record?._id,
-                            'company-profile',
-                            record.companyProfile.fileName || record.companyProfile.name || 'Company-Profile'
-                          ),
-                      })
-                    }
-                    className="p-2 bg-white border border-slate-200 hover:bg-[#D5F5E7] text-[#07566A] rounded-xl text-xs font-bold transition-all shadow-xs flex items-center space-x-1 cursor-pointer"
-                    title="View Document"
-                  >
-                    <Eye size={14} />
-                    <span className="hidden sm:inline">View</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      downloadAnalyticsDocument(
-                        record?._id,
-                        'company-profile',
-                        record.companyProfile.fileName || record.companyProfile.name || 'Company-Profile'
-                      )
-                    }
-                    className="p-2 bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 rounded-xl text-xs font-bold transition-all shadow-xs flex items-center space-x-1 cursor-pointer"
-                    title="Download Document"
-                  >
-                    <Download size={14} />
-                    <span className="hidden sm:inline">Download</span>
-                  </button>
-                  {isAdmin && (
+                  <div className="flex items-center space-x-1.5 flex-shrink-0">
                     <button
                       type="button"
                       onClick={() =>
-                        handleDeleteDocument(
+                        setPreviewDoc({
+                          docType: 'company-profile',
+                          fileName: record.companyProfile.fileName || record.companyProfile.name || 'Company-Profile',
+                          apiUrl: `/analytics/${record?._id}/document/company-profile?t=${record?.companyProfile?.uploadedAt ? new Date(record.companyProfile.uploadedAt).getTime() : Date.now()}`,
+                          onDownload: () =>
+                            downloadAnalyticsDocument(
+                              record?._id,
+                              'company-profile',
+                              record.companyProfile.fileName || record.companyProfile.name || 'Company-Profile'
+                            ),
+                        })
+                      }
+                      className="p-2 bg-white border border-slate-200 hover:bg-[#D5F5E7] text-[#07566A] rounded-xl text-xs font-bold transition-all shadow-xs flex items-center space-x-1 cursor-pointer"
+                      title="View Document"
+                    >
+                      <Eye size={14} />
+                      <span className="hidden sm:inline">View</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadAnalyticsDocument(
+                          record?._id,
                           'company-profile',
                           record.companyProfile.fileName || record.companyProfile.name || 'Company-Profile'
                         )
                       }
-                      className="p-2 bg-white border border-slate-200 hover:bg-red-50 hover:border-red-300 text-slate-500 hover:text-red-600 rounded-xl text-xs font-bold transition-all shadow-xs flex items-center space-x-1 cursor-pointer"
-                      title="Delete Document"
+                      className="p-2 bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 rounded-xl text-xs font-bold transition-all shadow-xs flex items-center space-x-1 cursor-pointer"
+                      title="Download Document"
                     >
-                      <Trash2 size={14} />
-                      <span className="hidden sm:inline">Delete</span>
+                      <Download size={14} />
+                      <span className="hidden sm:inline">Download</span>
                     </button>
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleDeleteDocument(
+                            'company-profile',
+                            record.companyProfile.fileName || record.companyProfile.name || 'Company-Profile'
+                          )
+                        }
+                        className="p-2 bg-white border border-slate-200 hover:bg-red-50 hover:border-red-300 text-slate-500 hover:text-red-600 rounded-xl text-xs font-bold transition-all shadow-xs flex items-center space-x-1 cursor-pointer"
+                        title="Delete Document"
+                      >
+                        <Trash2 size={14} />
+                        <span className="hidden sm:inline">Delete</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="py-6 px-4 bg-slate-50 border border-dashed border-slate-200 rounded-2xl text-center space-y-1.5">
+                  <div className="w-9 h-9 mx-auto rounded-full bg-slate-100 text-slate-400 flex items-center justify-center">
+                    <FileQuestion size={18} />
+                  </div>
+                  <p className="text-xs font-extrabold text-slate-600">No Docs Uploaded</p>
+                  <p className="text-[11px] text-slate-400">There is currently no Company Profile document attached to this record.</p>
+                </div>
+              )}
+            </div>
+
+            {/* Upload Section - Available only to Admin users */}
+            {isAdmin ? (
+              <div className="pt-3 border-t border-slate-100 space-y-3">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                    {hasUploadedDoc(record?.companyProfile) ? 'Replace Company Profile' : 'Upload Company Profile'}
+                  </label>
+                  <span className="text-[11px] font-semibold text-slate-400">
+                    Max size: <strong className="text-slate-600">150 KB</strong>
+                  </span>
+                </div>
+
+                <div className="space-y-2">
+                  <input
+                    type="file"
+                    accept=".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg"
+                    onChange={(e) => handleFileSelect(e, setCompanyProfileFile, setCompanyProfileError)}
+                    className="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-[#D5F5E7] file:text-[#07566A] hover:file:bg-[#00D98B]/20 cursor-pointer border border-slate-200 rounded-xl p-1.5 bg-slate-50"
+                  />
+                  {companyProfileError && (
+                    <p className="text-xs text-red-600 font-semibold">{companyProfileError}</p>
                   )}
+                  {companyProfileFile && !companyProfileError && (
+                    <div className="flex items-center justify-between text-xs text-slate-600 bg-[#EAF8F3] p-2.5 rounded-xl border border-[#00B96B]/30">
+                      <span className="truncate font-medium">{companyProfileFile.name}</span>
+                      <span className="font-bold text-[#00B96B] flex-shrink-0 ml-2">
+                        {(companyProfileFile.size / 1024).toFixed(1)} KB
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-end space-x-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsCompanyProfileOpen(false)}
+                    className="px-4 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-bold rounded-xl transition-all cursor-pointer"
+                  >
+                    Close
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleUploadCompanyProfile}
+                    disabled={!companyProfileFile || !!companyProfileError || uploadingCompanyProfile}
+                    className="flex items-center space-x-1.5 px-4 py-2 bg-gradient-to-r from-[#00D98B] to-[#00B96B] text-[#07566A] font-extrabold text-xs rounded-xl shadow-xs hover:shadow-sm disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer"
+                  >
+                    <Upload size={14} className={uploadingCompanyProfile ? 'animate-bounce' : ''} />
+                    <span>{uploadingCompanyProfile ? 'Uploading...' : 'Upload Document'}</span>
+                  </button>
                 </div>
               </div>
             ) : (
-              <div className="py-6 px-4 bg-slate-50 border border-dashed border-slate-200 rounded-2xl text-center space-y-1.5">
-                <div className="w-9 h-9 mx-auto rounded-full bg-slate-100 text-slate-400 flex items-center justify-center">
-                  <FileQuestion size={18} />
-                </div>
-                <p className="text-xs font-extrabold text-slate-600">No Docs Uploaded</p>
-                <p className="text-[11px] text-slate-400">There is currently no Company Profile document attached to this record.</p>
-              </div>
-            )}
-          </div>
-
-          {/* Upload Section - Available only to Admin users */}
-          {isAdmin ? (
-            <div className="pt-3 border-t border-slate-100 space-y-3">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-                  {hasUploadedDoc(record?.companyProfile) ? 'Replace Company Profile' : 'Upload Company Profile'}
-                </label>
-                <span className="text-[11px] font-semibold text-slate-400">
-                  Max size: <strong className="text-slate-600">150 KB</strong>
-                </span>
-              </div>
-
-              <div className="space-y-2">
-                <input
-                  type="file"
-                  accept=".pdf,.doc,.docx,.txt,.png,.jpg,.jpeg"
-                  onChange={(e) => handleFileSelect(e, setCompanyProfileFile, setCompanyProfileError)}
-                  className="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-[#D5F5E7] file:text-[#07566A] hover:file:bg-[#00D98B]/20 cursor-pointer border border-slate-200 rounded-xl p-1.5 bg-slate-50"
-                />
-                {companyProfileError && (
-                  <p className="text-xs text-red-600 font-semibold">{companyProfileError}</p>
-                )}
-                {companyProfileFile && !companyProfileError && (
-                  <div className="flex items-center justify-between text-xs text-slate-600 bg-[#EAF8F3] p-2.5 rounded-xl border border-[#00B96B]/30">
-                    <span className="truncate font-medium">{companyProfileFile.name}</span>
-                    <span className="font-bold text-[#00B96B] flex-shrink-0 ml-2">
-                      {(companyProfileFile.size / 1024).toFixed(1)} KB
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              <div className="flex items-center justify-end space-x-2 pt-2">
+              <div className="pt-3 border-t border-slate-100 flex justify-end">
                 <button
                   type="button"
                   onClick={() => setIsCompanyProfileOpen(false)}
@@ -1722,61 +1848,94 @@ const SourcingAuditTrails = () => {
                 >
                   Close
                 </button>
-                <button
-                  type="button"
-                  onClick={handleUploadCompanyProfile}
-                  disabled={!companyProfileFile || !!companyProfileError || uploadingCompanyProfile}
-                  className="flex items-center space-x-1.5 px-4 py-2 bg-gradient-to-r from-[#00D98B] to-[#00B96B] text-[#07566A] font-extrabold text-xs rounded-xl shadow-xs hover:shadow-sm disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer"
-                >
-                  <Upload size={14} className={uploadingCompanyProfile ? 'animate-bounce' : ''} />
-                  <span>{uploadingCompanyProfile ? 'Uploading...' : 'Upload Document'}</span>
-                </button>
               </div>
-            </div>
-          ) : (
-            <div className="pt-3 border-t border-slate-100 flex justify-end">
-              <button
-                type="button"
-                onClick={() => setIsCompanyProfileOpen(false)}
-                className="px-4 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-bold rounded-xl transition-all cursor-pointer"
-              >
-                Close
-              </button>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
         )}
       </Modal>
 
-      {/* 4. EMAIL PACK MODAL */}
+      {/* 4. PORTAL LINK SETTINGS MODAL */}
       <Modal
-        isOpen={isEmailPackOpen}
-        onClose={() => setIsEmailPackOpen(false)}
-        title="Email Pack"
+        isOpen={isPortalLinkOpen}
+        onClose={() => setIsPortalLinkOpen(false)}
+        title="Portal Link Settings"
         maxWidth="max-w-md"
       >
-        <div className="py-8 px-4 text-center space-y-4 text-slate-800">
-          <div className="w-14 h-14 mx-auto rounded-2xl bg-[#D5F5E7] border border-[#00B96B]/30 flex items-center justify-center text-[#07566A] shadow-xs">
-            <Mail size={28} className="text-[#00B96B]" />
+        <div className="space-y-5 text-slate-800">
+          {/* First row: Portal Link */}
+          <div>
+            {/* <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-1.5">
+              Portal Link
+            </label> */}
+            <div className="flex items-center justify-center">
+              {record?.portalLink ? (
+                <a
+                  href={
+                    /^https?:\/\//i.test(record.portalLink)
+                      ? record.portalLink
+                      : `https://${record.portalLink}`
+                  }
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#00B96B] hover:text-[#00D98B] hover:underline cursor-pointer transition-colors"
+                  title={record.portalLink}
+                >
+                  <ExternalLink size={15} className="text-[#00B96B]" />
+                  <span>{portalLinkForm.name}</span>
+                </a>
+              ) : (
+                <span className="text-sm font-semibold text-slate-400">
+                  No portal link available for this record
+                </span>
+              )}
+            </div>
           </div>
 
-          <div className="space-y-1.5">
-            <span className="inline-block px-3 py-1 bg-amber-50 text-amber-700 border border-amber-200 text-xs font-black uppercase tracking-wider rounded-lg shadow-2xs">
-              On Progress
-            </span>
-            <h4 className="text-sm font-extrabold text-slate-800">Email Pack Dispatch</h4>
-            <p className="text-xs text-slate-500 max-w-xs mx-auto leading-relaxed">
-              Email pack template generator, automated sourcing notices, and batch messaging capabilities are currently on progress.
-            </p>
-          </div>
-
-          <div className="pt-2">
+          {/* Second row: Status toggle */}
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-1">
+                Status
+              </label>
+              <span
+                className={`text-xs font-extrabold uppercase tracking-wider ${portalLinkForm.status ? 'text-[#047857]' : 'text-red-600'
+                  }`}
+              >
+                {portalLinkForm.status ? 'Active' : 'Inactive'}
+              </span>
+            </div>
             <button
               type="button"
-              onClick={() => setIsEmailPackOpen(false)}
-              className="px-5 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl transition-all shadow-xs"
+              onClick={() =>
+                setPortalLinkForm((f) => ({ ...f, status: f.status ? 0 : 1 }))
+              }
+              className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-200 cursor-pointer ${portalLinkForm.status ? 'bg-[#00B96B]' : 'bg-red-500'
+                }`}
+              aria-label="Toggle Portal Link status"
             >
-              Dismiss
+              <span
+                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${portalLinkForm.status ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+              />
+            </button>
+          </div>
+
+          {/* Bottom row: Save / Cancel */}
+          <div className="flex items-center space-x-3 pt-2">
+            <button
+              onClick={() => setIsPortalLinkOpen(false)}
+              disabled={savingPortalLink}
+              className="flex-1 py-2.5 bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 rounded-xl text-xs font-bold shadow-sm disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={handleSavePortalLink}
+              disabled={savingPortalLink}
+              className="flex-1 flex items-center justify-center gap-1.5 py-2.5 bg-gradient-to-r from-[#00D98B] to-[#00B96B] hover:from-[#00E99A] hover:to-[#00D98B] text-[#07566A] font-extrabold text-xs rounded-xl shadow-[0_4px_14px_rgba(0,217,139,0.3)] transition-all uppercase tracking-wider disabled:opacity-50"
+            >
+              {savingPortalLink ? <Spinner size="small" /> : null}
+              <span>Save</span>
             </button>
           </div>
         </div>
@@ -1822,8 +1981,8 @@ const SourcingAuditTrails = () => {
                   key={cond.value}
                   onClick={() => handleToggleCondition(cond.value)}
                   className={`p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${isSelected
-                      ? 'bg-[#EAF8F3] border-[#00B96B] shadow-2xs'
-                      : 'bg-slate-50/70 border-slate-200 hover:bg-slate-50 hover:border-slate-300'
+                    ? 'bg-[#EAF8F3] border-[#00B96B] shadow-2xs'
+                    : 'bg-slate-50/70 border-slate-200 hover:bg-slate-50 hover:border-slate-300'
                     }`}
                 >
                   <div className="overflow-hidden min-w-0">

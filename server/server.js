@@ -40,6 +40,7 @@ const chatRoutes = require('./routes/chatRoutes');
 const gmailRoutes = require('./routes/gmailRoutes');
 const gmailMailRoutes = require('./routes/gmailMailRoutes');
 const permissionRoutes = require('./routes/permissionRoutes');
+const portalLinkRoutes = require('./routes/portalLinkRoutes');
 
 const cron = require('node-cron');
 const { autoLogoutCron } = require('./controllers/attendanceController');
@@ -135,6 +136,7 @@ app.use('/api/attendance', attendanceRoutes);
 app.use('/api/leave', leaveRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/permission', permissionRoutes);
+app.use('/api/portal-link', portalLinkRoutes);
 app.use('/api/gmail', gmailRoutes);
 app.use('/api/gmail/mail', gmailMailRoutes);
 

@@ -9,6 +9,8 @@ const CR_STATUS = {
   UR_REQUEST: 8,
   CANCELLED: 9,
   COMPLETED: 10,
+  PAYMENT_COMPLETED: 11,
+  URGENT_REQUEST: 12,
 };
 
 const CR_STATUS_MAP = {
@@ -22,6 +24,8 @@ const CR_STATUS_MAP = {
   8: 'UR-Request',
   9: 'Cancelled',
   10: 'Completed',
+  11: 'Payment Completed',
+  12: 'Urgent Request',
 };
 
 const CR_KEY_TO_CODE = {
@@ -35,6 +39,8 @@ const CR_KEY_TO_CODE = {
   urRequest: 8,
   cancelled: 9,
   completed: 10,
+  paymentCompleted: 11,
+  urgentRequest: 12,
 };
 
 const CR_CODE_TO_KEY = {
@@ -48,6 +54,8 @@ const CR_CODE_TO_KEY = {
   8: 'urRequest',
   9: 'cancelled',
   10: 'completed',
+  11: 'paymentCompleted',
+  12: 'urgentRequest',
 };
 
 const CR_LABEL_TO_CODE = {
@@ -63,6 +71,8 @@ const CR_LABEL_TO_CODE = {
   'urrequest': 8,
   'cancelled': 9,
   'completed': 10,
+  'payment completed': 11,
+  'urgent request': 12,
 };
 
 const CR_STATUS_OPTIONS = [
@@ -76,6 +86,8 @@ const CR_STATUS_OPTIONS = [
   { value: 8, label: 'UR-Request', key: 'urRequest', desc: 'Under review or university request initiated' },
   { value: 9, label: 'Cancelled', key: 'cancelled', desc: 'Sourcing action or pipeline status cancelled' },
   { value: 10, label: 'Completed', key: 'completed', desc: 'All requirements verified and fulfilled' },
+  { value: 11, label: 'Payment Completed', key: 'paymentCompleted', desc: 'Payment has been completed successfully' },
+  { value: 12, label: 'Urgent Request', key: 'urgentRequest', desc: 'High-priority sourcing request requiring immediate attention' },
 ];
 
 /**
@@ -87,14 +99,14 @@ const toCrStatusCode = (input) => {
     return null;
   }
 
-  // If already a valid number 1-10
-  if (typeof input === 'number' && Number.isInteger(input) && input >= 1 && input <= 10) {
+  // If already a valid number 1-12
+  if (typeof input === 'number' && Number.isInteger(input) && input >= 1 && input <= 12) {
     return input;
   }
 
   const str = String(input).trim();
   const num = parseInt(str, 10);
-  if (!isNaN(num) && Number.isInteger(num) && num >= 1 && num <= 10 && String(num) === str) {
+  if (!isNaN(num) && Number.isInteger(num) && num >= 1 && num <= 12 && String(num) === str) {
     return num;
   }
 
