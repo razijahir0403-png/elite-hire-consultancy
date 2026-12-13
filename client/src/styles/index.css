@@ -3,6 +3,7 @@
 @tailwind utilities;
 
 @layer base {
+  :root { --primary-font-color: #07566A; }
   /* Scrollbar styling */
   ::-webkit-scrollbar {
     width: 6px;
@@ -354,3 +355,4 @@ input[type="radio"]:focus-visible {
   outline: none !important;
   box-shadow: none !important;
 }
+

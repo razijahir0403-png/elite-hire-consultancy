@@ -10,3 +10,4 @@ export const validateProfilePdf = (file) => {
   }
   return null;
 };
+

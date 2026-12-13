@@ -22,3 +22,4 @@ export const exportReceivedInfoToExcel = async (records, filenamePrefix = 'recei
   const dateStamp = new Date().toISOString().slice(0, 10);
   XLSX.writeFile(workbook, `${filenamePrefix}-${dateStamp}.xlsx`);
 };
+

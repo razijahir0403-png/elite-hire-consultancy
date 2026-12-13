@@ -426,3 +426,4 @@ const EmailList = ({ folder, onEmailSelect, onCompose, onConnect, folderCounts, 
 };
 
 export default EmailList;
+

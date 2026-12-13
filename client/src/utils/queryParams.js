@@ -4,3 +4,4 @@ export const cleanQueryParams = (params) =>
       ([, value]) => value !== '' && value !== null && value !== undefined
     )
   );
+

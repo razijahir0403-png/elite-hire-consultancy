@@ -44,3 +44,4 @@ const Spinner = ({ size = 'medium', fullPage = false, text = 'Loading...' }) => 
 };
 
 export default Spinner;
+

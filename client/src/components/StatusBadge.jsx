@@ -18,3 +18,4 @@ const StatusBadge = ({ status, type = 'recruitment', className = '' }) => {
 };
 
 export default StatusBadge;
+

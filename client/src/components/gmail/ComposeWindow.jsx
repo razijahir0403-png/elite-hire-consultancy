@@ -566,3 +566,4 @@ const composeSessionRef = useRef(0);
 };
 
 export default ComposeWindow;
+

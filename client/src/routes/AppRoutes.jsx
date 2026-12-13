@@ -20,6 +20,7 @@ const Chat = React.lazy(() => import('../pages/Chat'));
 const SourcingAuditTrails = React.lazy(() => import('../pages/SourcingAuditTrails'));
 const ClientsAuditTrail = React.lazy(() => import('../pages/ClientsAuditTrail'));
 const Mail = React.lazy(() => import('../pages/Mail'));
+const WhatsApp = React.lazy(() => import('../pages/WhatsApp'));
 
 const AppRoutes = () => (
   <Suspense fallback={<div className="h-screen w-full flex items-center justify-center"><Spinner /></div>}>
@@ -56,13 +57,16 @@ const AppRoutes = () => (
         <Route path="chat" element={<Chat />} />
         <Route path="mail" element={<Mail />} />
         <Route path="mail/:folder" element={<Mail />} />
+        <Route path="whatsapp" element={<WhatsApp />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Route>
 
       <Route path="/" element={<Navigate to="/dashboard" replace />} />
+      <Route path="/whatsapp" element={<Navigate to="/dashboard/whatsapp" replace />} />
       <Route path="*" element={<Navigate to="/dashboard" replace />} />
     </Routes>
   </Suspense>
 );
 
 export default AppRoutes;
+

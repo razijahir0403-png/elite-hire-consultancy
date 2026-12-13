@@ -12,3 +12,4 @@ export const isValidContactNumber = (value) => {
   if (!digits) return true;
   return /^\d{10}$/.test(digits);
 };
+

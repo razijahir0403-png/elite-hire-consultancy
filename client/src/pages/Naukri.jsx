@@ -129,3 +129,4 @@ const Naukri = () => {
 };
 
 export default Naukri;
+

@@ -47,3 +47,4 @@ const AttachmentPreview = ({ attachment, onDownload, className = '' }) => {
 
 export default AttachmentPreview;
 export { formatFileSize };
+

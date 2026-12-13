@@ -87,3 +87,4 @@ const FormatToolbar = ({ onFormat }) => {
 };
 
 export { RichTextEditor, FormatToolbar };
+

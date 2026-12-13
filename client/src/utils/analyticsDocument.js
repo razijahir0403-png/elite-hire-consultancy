@@ -196,3 +196,4 @@ export const downloadAnalyticsDocument = async (recordId, docType, defaultFilena
     toast.error(msg);
   }
 };
+

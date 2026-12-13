@@ -29,3 +29,4 @@ export const exportAnalyticsToExcel = async (records, filenamePrefix = 'analytic
   const dateStamp = new Date().toISOString().slice(0, 10);
   XLSX.writeFile(workbook, `${filenamePrefix}-${dateStamp}.xlsx`);
 };
+

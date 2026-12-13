@@ -6,3 +6,4 @@ export const isValidEmail = (value) => {
 };
 
 export const normalizeEmail = (value) => String(value ?? '').trim().toLowerCase();
+

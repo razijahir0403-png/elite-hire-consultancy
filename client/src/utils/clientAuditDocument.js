@@ -120,3 +120,4 @@ export const downloadClientAuditDocument = async (clientId, docType, defaultFile
     toast.error(err.response?.data?.message || err.message || 'Unable to download document.');
   }
 };
+

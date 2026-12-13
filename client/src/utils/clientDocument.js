@@ -62,3 +62,4 @@ export const fetchClientProofPdfBlobUrl = async (clientId, { download = false } 
 
   return URL.createObjectURL(blob);
 };
+

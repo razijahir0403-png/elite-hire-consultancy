@@ -67,3 +67,4 @@ export const isUserAdmin = (user) => {
 };
 
 export { SESSION_EXPIRED_MESSAGE };
+

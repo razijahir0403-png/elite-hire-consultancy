@@ -936,3 +936,4 @@ const ReceivedInfo = () => {
 };
 
 export default ReceivedInfo;
+

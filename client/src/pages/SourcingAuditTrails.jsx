@@ -1,4 +1,4 @@
-ï»¿import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import {
@@ -696,7 +696,7 @@ const SourcingAuditTrails = () => {
                   <h2 className="text-base font-extrabold text-slate-800 tracking-tight">
                     {record.companyName || 'Candidate Record'}
                   </h2>
-                  <span className="text-xs text-slate-400 font-medium">â€¢</span>
+                  <span className="text-xs text-slate-400 font-medium">•</span>
                   <span className="text-xs font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">
                     {record.domain || 'N/A'}
                   </span>
@@ -814,14 +814,14 @@ const SourcingAuditTrails = () => {
               <Mail size={13} className="text-[#00B96B] flex-shrink-0" />
               <div className="overflow-hidden">
                 <span className="text-[10px] text-slate-400 block font-semibold uppercase">Email</span>
-                <span className="truncate block font-medium text-slate-700">{record.email || 'â€”'}</span>
+                <span className="truncate block font-medium text-slate-700">{record.email || '—'}</span>
               </div>
             </div>
             <div className="flex items-center space-x-2 text-slate-600 bg-slate-50/70 p-2.5 rounded-xl border border-slate-100">
               <Phone size={13} className="text-[#00B96B] flex-shrink-0" />
               <div className="overflow-hidden">
                 <span className="text-[10px] text-slate-400 block font-semibold uppercase">Contact</span>
-                <span className="truncate block font-medium text-slate-700">{record.contactNumber || 'â€”'}</span>
+                <span className="truncate block font-medium text-slate-700">{record.contactNumber || '—'}</span>
               </div>
             </div>
             <div className="flex items-center space-x-2 text-slate-600 bg-slate-50/70 p-2.5 rounded-xl border border-slate-100">
@@ -829,7 +829,7 @@ const SourcingAuditTrails = () => {
               <div className="overflow-hidden">
                 <span className="text-[10px] text-slate-400 block font-semibold uppercase">Created On</span>
                 <span className="truncate block font-medium text-slate-700">
-                  {formatDateDDMMYYYY(record.createdAt || record.createdOn) || 'â€”'}
+                  {formatDateDDMMYYYY(record.createdAt || record.createdOn) || '—'}
                 </span>
               </div>
             </div>
@@ -838,7 +838,7 @@ const SourcingAuditTrails = () => {
               <div className="overflow-hidden">
                 <span className="text-[10px] text-slate-400 block font-semibold uppercase">Last Updated</span>
                 <span className="truncate block font-medium text-slate-700">
-                  {formatDateTimeDDMMYYYY(record.updatedOn) || 'â€”'}
+                  {formatDateTimeDDMMYYYY(record.updatedOn) || '—'}
                 </span>
               </div>
             </div>
@@ -846,7 +846,7 @@ const SourcingAuditTrails = () => {
         </div>
       )}
 
-      {/* 2. ACTION SECTION â€“ TABS */}
+      {/* 2. ACTION SECTION – TABS */}
       <div className="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm transition-all">
         <div className="flex items-center justify-between mb-3.5 pb-2.5 border-b border-slate-100">
           <div className="flex items-center space-x-2.5">
@@ -1333,7 +1333,7 @@ const SourcingAuditTrails = () => {
           setPreviewDoc(null);
           setIsRequestLetterOpen(false);
         }}
-        title={previewDoc?.docType === 'request-letter' ? 'Request Letter â€“ Preview' : 'Request Letter'}
+        title={previewDoc?.docType === 'request-letter' ? 'Request Letter – Preview' : 'Request Letter'}
         maxWidth={previewDoc?.docType === 'request-letter' ? 'max-w-4xl' : 'max-w-lg'}
       >
         {previewDoc?.docType === 'request-letter' ? (
@@ -1364,8 +1364,8 @@ const SourcingAuditTrails = () => {
                         {(record.requestLetter.fileSize || record.requestLetter.size)
                           ? `${((record.requestLetter.fileSize || record.requestLetter.size) / 1024).toFixed(1)} KB`
                           : 'Attached'}{' '}
-                        â€¢ {formatDateDDMMYYYY(record.requestLetter.uploadedAt)}
-                        {record.requestLetter.uploadedBy && ` â€¢ By ${record.requestLetter.uploadedBy}`}
+                        • {formatDateDDMMYYYY(record.requestLetter.uploadedAt)}
+                        {record.requestLetter.uploadedBy && ` • By ${record.requestLetter.uploadedBy}`}
                       </p>
                     </div>
                   </div>
@@ -1509,7 +1509,7 @@ const SourcingAuditTrails = () => {
           setPreviewDoc(null);
           setIsUrlLetterOpen(false);
         }}
-        title={previewDoc?.docType === 'url-letter' ? 'URL Letter â€“ Preview' : 'URL Letter'}
+        title={previewDoc?.docType === 'url-letter' ? 'URL Letter – Preview' : 'URL Letter'}
         maxWidth={previewDoc?.docType === 'url-letter' ? 'max-w-4xl' : 'max-w-lg'}
       >
         {previewDoc?.docType === 'url-letter' ? (
@@ -1540,8 +1540,8 @@ const SourcingAuditTrails = () => {
                         {(record.urlLetter.fileSize || record.urlLetter.size)
                           ? `${((record.urlLetter.fileSize || record.urlLetter.size) / 1024).toFixed(1)} KB`
                           : 'Attached'}{' '}
-                        â€¢ {formatDateDDMMYYYY(record.urlLetter.uploadedAt)}
-                        {record.urlLetter.uploadedBy && ` â€¢ By ${record.urlLetter.uploadedBy}`}
+                        • {formatDateDDMMYYYY(record.urlLetter.uploadedAt)}
+                        {record.urlLetter.uploadedBy && ` • By ${record.urlLetter.uploadedBy}`}
                       </p>
                     </div>
                   </div>
@@ -1685,7 +1685,7 @@ const SourcingAuditTrails = () => {
           setPreviewDoc(null);
           setIsCompanyProfileOpen(false);
         }}
-        title={previewDoc?.docType === 'company-profile' ? 'Company Profile â€“ Preview' : 'Company Profile'}
+        title={previewDoc?.docType === 'company-profile' ? 'Company Profile – Preview' : 'Company Profile'}
         maxWidth={previewDoc?.docType === 'company-profile' ? 'max-w-4xl' : 'max-w-lg'}
       >
         {previewDoc?.docType === 'company-profile' ? (
@@ -1716,8 +1716,8 @@ const SourcingAuditTrails = () => {
                         {(record.companyProfile.fileSize || record.companyProfile.size)
                           ? `${((record.companyProfile.fileSize || record.companyProfile.size) / 1024).toFixed(1)} KB`
                           : 'Attached'}{' '}
-                        â€¢ {formatDateDDMMYYYY(record.companyProfile.uploadedAt)}
-                        {record.companyProfile.uploadedBy && ` â€¢ By ${record.companyProfile.uploadedBy}`}
+                        • {formatDateDDMMYYYY(record.companyProfile.uploadedAt)}
+                        {record.companyProfile.uploadedBy && ` • By ${record.companyProfile.uploadedBy}`}
                       </p>
                     </div>
                   </div>
@@ -2312,3 +2312,4 @@ const SourcingAuditTrails = () => {
 };
 
 export default SourcingAuditTrails;
+

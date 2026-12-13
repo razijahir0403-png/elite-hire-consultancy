@@ -25,3 +25,4 @@ const EmptyState = ({ title, description, icon: Icon, actionLabel, onAction }) =
 };
 
 export default EmptyState;
+

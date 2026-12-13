@@ -79,3 +79,4 @@ const ThreeBarLogo = ({
 };
 
 export default ThreeBarLogo;
+

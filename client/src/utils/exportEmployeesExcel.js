@@ -25,3 +25,4 @@ export const exportEmployeesToExcel = async (records, filenamePrefix = 'employee
   const dateStamp = new Date().toISOString().slice(0, 10);
   XLSX.writeFile(workbook, `${filenamePrefix}-${dateStamp}.xlsx`);
 };
+

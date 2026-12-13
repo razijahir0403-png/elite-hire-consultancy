@@ -17,6 +17,7 @@ import {
   RotateCw,
   Check,
   Mail as MailIcon,
+  MessageCircle,
 } from 'lucide-react';
 import rasLogo from '../assets/ras.jpeg';
 import Modal from './Modal';
@@ -229,6 +230,11 @@ const Sidebar = ({ isOpen, toggleSidebar }) => {
       name: 'Mail',
       path: '/dashboard/mail',
       icon: MailIcon
+    },
+    {
+      name: 'WhatsApp',
+      path: '/dashboard/whatsapp',
+      icon: MessageCircle
     },
     ...(isAdmin ? [
       {
@@ -569,3 +575,4 @@ const Sidebar = ({ isOpen, toggleSidebar }) => {
 };
 
 export default Sidebar;
+
