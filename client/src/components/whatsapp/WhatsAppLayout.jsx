@@ -5,11 +5,23 @@ import ChatHistory from './ChatHistory';
 import './whatsapp.css';
 
 const templates = {
-  'Job Request': 'Hello {client},\n\nI am {sender}. We have an exciting job opportunity that may interest you. Please let me know if you would like more details.\n\nRegards,\n{sender}',
-  'Business Introduction': 'Hello {client},\n\nI am {sender}. I wanted to introduce our services and explore how we can work together.\n\nBest regards,\n{sender}',
-  'Follow Up Message': 'Hello {client},\n\nThis is {sender} following up on our previous conversation. Please let me know if you have any questions.\n\nThanks,\n{sender}',
-  'Meeting Request': 'Hello {client},\n\nI am {sender}. Could we schedule a quick meeting to discuss further?\n\nRegards,\n{sender}',
-  'Thanking': 'Hello {client},\n\nThank you for your time and support. It was great connecting with you.\n\nBest,\n{sender}',
+  'Job Request': `Request ID: XXXXXXXXX
+
+Dear HR Team,
+
+Greetings from Eleventis – Trainings & Development Hub!
+
+We are reaching out to your esteemed organization regarding potential job opportunities for our trained and verified candidates who are actively seeking employment.
+
+We currently have candidates from various educational backgrounds and skill sets who are prepared to take up suitable roles in your organization.
+
+Kindly share your available vacancies, eligibility criteria, job descriptions, and other relevant details.
+
+While replying this Message Kindly Mention the Request ID Number.`,
+  'Business Introduction': `Hi, this is XXXXXXXXXX From Eleventis Trainings and Development Hub. We provide placement consultancy and training services. We would be happy to collaborate with your organization. Please let us know if you have any requirements.`,
+  'Follow-up Message': `Hi, this is XXXXXXXX From Eleventis. We are following up on our previous communication. Kindly share an update regarding the same. Thank you.`,
+  'Meeting Request': `We would like to schedule a meeting to discuss a possible collaboration. Kindly let us know your convenient date and time.`,
+  'Thanking': `Thank you for your valuable response. We appreciate your time and support. Looking forward to working together.`,
   'Custom': '',
 };
 
@@ -23,8 +35,6 @@ const WhatsAppLayout = () => {
   useEffect(() => {
     if (selectedTemplate === 'Custom') { setMessage(''); return; }
     let text = templates[selectedTemplate] || '';
-    text = text.replace(/{sender}/g, senderName || 'Sender');
-    text = text.replace(/{client}/g, 'Client');
     setMessage(text);
   }, [selectedTemplate]);
   const [message, setMessage] = useState('');
@@ -32,8 +42,6 @@ const WhatsAppLayout = () => {
 
   const loadTemplate = () => {
     let text = templates[selectedTemplate] || '';
-    text = text.replace(/{sender}/g, senderName || 'Sender');
-    text = text.replace(/{client}/g, 'Client');
     setMessage(text);
   };
 
