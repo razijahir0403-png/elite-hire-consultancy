@@ -25,27 +25,43 @@ While replying this Message Kindly Mention the Request ID Number.`,
   'Custom': '',
 };
 
+const applySenderName = (text, senderName) => {
+  const name = (senderName || '').trim();
+  if (!name) return text;
+  return text.replace(/(Request ID: )X{7,}|X{7,}/g, (match, requestIdPrefix) => (requestIdPrefix ? match : name));
+};
+
+const removeSenderName = (text, senderName) => {
+  const name = (senderName || '').trim();
+  if (!name) return text;
+  return text.split(name).join('XXXXXXX');
+};
+
 const WhatsAppLayout = () => {
   const [senderName, setSenderName] = useState('');
   const [countryCode, setCountryCode] = useState('+91');
   const [senderNumber, setSenderNumber] = useState('');
   const [clientNumber, setClientNumber] = useState('');
   const [selectedTemplate, setSelectedTemplate] = useState('Custom');
-
-  useEffect(() => {
-    if (selectedTemplate === 'Custom') { setMessage(''); return; }
-    let text = templates[selectedTemplate] || '';
-    setMessage(text);
-  }, [selectedTemplate]);
-  const [message, setMessage] = useState('');
+  const [rawMessage, setRawMessage] = useState('');
   const [history, setHistory] = useState([]);
 
+  useEffect(() => {
+    if (selectedTemplate === 'Custom') { setRawMessage(''); return; }
+    setRawMessage(templates[selectedTemplate] || '');
+  }, [selectedTemplate]);
+
+  const message = applySenderName(rawMessage, senderName);
+
   const loadTemplate = () => {
-    let text = templates[selectedTemplate] || '';
-    setMessage(text);
+    setRawMessage(templates[selectedTemplate] || '');
   };
 
-  const clearMessage = () => setMessage('');
+  const clearMessage = () => setRawMessage('');
+
+  const handleMessageChange = (value) => {
+    setRawMessage(removeSenderName(value, senderName));
+  };
 
   const copyMessage = async () => {
     try { await navigator.clipboard.writeText(message); } catch (e) {}
@@ -80,7 +96,7 @@ const WhatsAppLayout = () => {
         <MessageTemplates
           selectedTemplate={selectedTemplate} setSelectedTemplate={setSelectedTemplate}
           templates={Object.keys(templates)}
-          message={message} setMessage={setMessage}
+          message={message} setMessage={handleMessageChange}
           loadTemplate={loadTemplate} clearMessage={clearMessage} copyMessage={copyMessage}
           charCount={message.length}
         />
