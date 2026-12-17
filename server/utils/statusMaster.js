@@ -60,9 +60,10 @@ const RECRUITMENT_STATUS = {
   URGENT_NOTE: 29,
   NEW_INFO: 30,
   UPDATE_COMPLETED: 31,
+  SENT_MESSAGE: 32,
 };
 
-const RECRUITMENT_STATUS_MAX = 31;
+const RECRUITMENT_STATUS_MAX = 32;
 
 const RECEIVED_INFO_STATUS = {
   NEW_INFO: 1,
@@ -163,6 +164,7 @@ const RecruitmentStatusLabel = {
   29: 'Urgent Note',
   30: 'New Info',
   31: 'Update Completed',
+  32: 'Sent Message',
 };
 
 const RECRUITMENT_TEXT_TO_CODE = Object.entries(RecruitmentStatusLabel).reduce((acc, [code, label]) => {
