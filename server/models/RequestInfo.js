@@ -162,6 +162,17 @@ const requestInfoSchema = new mongoose.Schema(
       paymentCompleted: { type: Boolean, default: false },
       urgentRequest: { type: Boolean, default: false },
     },
+    // Data Process fields (independent of Conditions Required)
+    dataProcess: {
+      authentication: { type: Boolean, default: false },
+      affiliation: { type: Boolean, default: false },
+      slaCancellation: { type: Boolean, default: false },
+      onHold: { type: Boolean, default: false },
+      dataReceived: { type: Boolean, default: false },
+      dataDispute: { type: Boolean, default: false },
+      urgentRequest: { type: Boolean, default: false },
+      portalIssue: { type: Boolean, default: false },
+    },
     activeCondition: {
       type: String,
       trim: true,

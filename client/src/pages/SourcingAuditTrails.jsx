@@ -50,6 +50,7 @@ import {
   getCrStatusKey,
 } from '../utils/crStatusMaster';
 import { formatDateDDMMYYYY, formatDateTimeDDMMYYYY, formatDeadlineDate } from '../utils/dateFormatter';
+import { DATA_PROCESS_LIST, getDefaultDataProcess } from '../utils/dataProcessMaster';
 import {
   viewAnalyticsDocument,
   downloadAnalyticsDocument,
@@ -57,6 +58,14 @@ import {
 } from '../utils/analyticsDocument';
 
 const CONDITIONS_LIST = CR_STATUS_OPTIONS;
+
+const getSingleDataProcess = (source) => {
+  const next = getDefaultDataProcess();
+  const saved = source && typeof source === 'object' ? source : {};
+  const selected = DATA_PROCESS_LIST.find((dp) => saved[dp.key] === true);
+  if (selected) next[selected.key] = true;
+  return next;
+};
 
 const MAX_FILE_SIZE = 150 * 1024; // 150 KB (153,600 bytes)
 
@@ -134,9 +143,12 @@ const SourcingAuditTrails = () => {
 
   // Single active condition selection state (mutually exclusive)
   const [selectedCondition, setSelectedCondition] = useState(null);
+  const [conditionsTab, setConditionsTab] = useState('conditions');
+  const [dataProcess, setDataProcess] = useState(getDefaultDataProcess());
   const [onHoldDeadlineInput, setOnHoldDeadlineInput] = useState('');
   const [onHoldDeadlineError, setOnHoldDeadlineError] = useState('');
   const [savingConditions, setSavingConditions] = useState(false);
+  const [savingDataProcess, setSavingDataProcess] = useState(false);
 
   // Remarks state: read-only by default when existing remarks present
   const [remarks, setRemarks] = useState('');
@@ -466,12 +478,14 @@ const SourcingAuditTrails = () => {
     }
   };
 
-  // Open Conditions Modal with current saved state (numeric 1-10)
+  // Open Conditions Required / Data Process modal with current saved state (numeric 1-10)
   const handleOpenConditionsModal = () => {
     const code = toCrStatusCode(record?.crStatusCode || record?.crStatus || record?.activeCondition);
     setSelectedCondition(code);
     setOnHoldDeadlineInput(record?.onHoldDeadline ? toDateInputValue(record.onHoldDeadline) : '');
     setOnHoldDeadlineError('');
+    setDataProcess(getSingleDataProcess(record?.dataProcess));
+    setConditionsTab('conditions');
     setIsConditionsOpen(true);
   };
 
@@ -556,7 +570,43 @@ const SourcingAuditTrails = () => {
     }
   };
 
+  // Toggle a single Data Process option (single-select: enabling one clears the rest)
+  const handleToggleDataProcess = (key) => {
+    setDataProcess((prev) => {
+      const next = getDefaultDataProcess();
+      if (prev[key] !== true) next[key] = true;
+      return next;
+    });
+  };
+
+  // Save Data Process toggles without altering Conditions Required selections
+  const handleSaveDataProcess = async () => {
+    setSavingDataProcess(true);
+    try {
+      const { data } = await api.put(`/analytics/${id}/data-process`, dataProcess);
+
+      setRecord(data);
+
+      // Reflect the new audit history entry immediately (no page refresh)
+      if (Array.isArray(data?.statusHistory)) {
+        setHistoryList(data.statusHistory);
+      } else {
+        await fetchData(true);
+      }
+      setPage(1);
+
+      toast.success('Data Process toggles saved successfully.');
+      setIsConditionsOpen(false);
+    } catch (err) {
+      console.error('Data Process update error:', err);
+      toast.error(err.response?.data?.message || 'Failed to update Data Process');
+    } finally {
+      setSavingDataProcess(false);
+    }
+  };
+
   // Open Remarks Modal (read-only if existing remarks exist)
+  const selectedDataProcessLabel = DATA_PROCESS_LIST.find((dp) => dataProcess[dp.key] === true)?.label || 'None';
   // Delete History Record Handler (Admin only)
   const handleDeleteHistoryClick = (hist) => {
     setDeletingHistoryItem(hist);
@@ -1139,6 +1189,10 @@ const SourcingAuditTrails = () => {
                                 ? getCrStatusLabel(hist.crStatus)
                                 : hist.description || 'CR Status'}
                             </span>
+                          ) : hist.eventType === 'data_process_update' ? (
+                            <span className="px-2.5 py-1 text-xs font-extrabold rounded-lg bg-[#EAF8F3] text-[#07566A] border border-[#00B96B]/40 shadow-2xs inline-block">
+                              Data Process
+                            </span>
                           ) : (
                             <StatusBadge status={hist.status} type="recruitment" />
                           )}
@@ -1231,7 +1285,9 @@ const SourcingAuditTrails = () => {
                             ? (getCrStatusLabel(hist.crStatus) !== 'NA'
                               ? getCrStatusLabel(hist.crStatus)
                               : hist.description || 'CR Status')
-                            : getStatusLabel('recruitment', hist.status)}
+                            : hist.eventType === 'data_process_update'
+                              ? 'Data Process'
+                              : getStatusLabel('recruitment', hist.status)}
                         </span>
                       </td>
                       <td className="py-3.5 px-4 max-w-md">
@@ -1949,6 +2005,36 @@ const SourcingAuditTrails = () => {
         maxWidth="max-w-2xl"
       >
         <div className="space-y-4 text-slate-800">
+          {/* Modal Tabs */}
+          <div role="tablist" aria-label="Conditions Required and Data Process" className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={conditionsTab === 'conditions'}
+              onClick={() => setConditionsTab('conditions')}
+              className={`flex-1 px-3 py-2 rounded-lg text-xs font-extrabold transition-all cursor-pointer ${conditionsTab === 'conditions'
+                ? 'bg-white text-[#07566A] shadow-xs border border-[#B8C0CC]'
+                : 'text-slate-500 hover:text-slate-800'
+                }`}
+            >
+              Conditions Required
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={conditionsTab === 'dataProcess'}
+              onClick={() => setConditionsTab('dataProcess')}
+              className={`flex-1 px-3 py-2 rounded-lg text-xs font-extrabold transition-all cursor-pointer ${conditionsTab === 'dataProcess'
+                ? 'bg-white text-[#07566A] shadow-xs border border-[#B8C0CC]'
+                : 'text-slate-500 hover:text-slate-800'
+                }`}
+            >
+              Data Process
+            </button>
+          </div>
+
+          {conditionsTab === 'conditions' && (
+            <>
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 pb-2 border-b border-slate-100">
             <p className="text-xs text-slate-500">
               Select one active condition for record <strong className="text-slate-800">{record?.idnumber}</strong>.
@@ -2072,6 +2158,92 @@ const SourcingAuditTrails = () => {
               </button>
             </div>
           </div>
+            </>
+          )}
+
+          {conditionsTab === 'dataProcess' && (
+            <div className="space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 pb-2 border-b border-slate-100">
+                <p className="text-xs text-slate-500">
+                  Toggle the Data Process stage for record <strong className="text-slate-800">{record?.idnumber}</strong>. Only one option can be enabled at a time; selecting a new option turns off the previous one.
+                </p>
+                <div className="flex items-center space-x-2 text-xs">
+                  <span className="text-[11px] text-slate-400">
+                    Selected:{' '}
+                    <strong className="text-[#07566A]">{selectedDataProcessLabel}</strong>
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[50vh] overflow-y-auto pr-1">
+                {DATA_PROCESS_LIST.map((dp) => {
+                  const isEnabled = dataProcess[dp.key] === true;
+                  return (
+                    <div
+                      key={dp.key}
+                      onClick={() => handleToggleDataProcess(dp.key)}
+                      className={`p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${isEnabled
+                        ? 'bg-[#EAF8F3] border-[#00B96B] shadow-2xs'
+                        : 'bg-slate-50/70 border-slate-200 hover:bg-slate-50 hover:border-slate-300'
+                        }`}
+                    >
+                      <div className="overflow-hidden min-w-0">
+                        <span className={`text-xs font-bold block truncate ${isEnabled ? 'text-[#07566A]' : 'text-slate-800'}`}>
+                          {dp.label}
+                        </span>
+                        <span className="text-[10px] text-slate-400 block truncate mt-0.5">
+                          {dp.desc}
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={isEnabled}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleToggleDataProcess(dp.key);
+                        }}
+                        className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${isEnabled ? 'bg-[#00B96B]' : 'bg-slate-300'
+                          }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${isEnabled ? 'translate-x-5' : 'translate-x-0'
+                            }`}
+                        />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Footer Actions */}
+              <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
+                <span className="text-xs text-slate-500 font-medium">
+                  {selectedDataProcessLabel} selected
+                </span>
+                <div className="flex items-center space-x-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsConditionsOpen(false)}
+                    className="px-4 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-bold rounded-xl transition-all"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSaveDataProcess}
+                    disabled={savingDataProcess}
+                    className="flex items-center space-x-1.5 px-4 py-2 bg-gradient-to-r from-[#00D98B] to-[#00B96B] text-[#07566A] font-extrabold text-xs rounded-xl shadow-xs hover:shadow-sm disabled:opacity-50 transition-all cursor-pointer"
+                  >
+                    <Check size={14} className={savingDataProcess ? 'animate-spin' : ''} />
+                    <span>{savingDataProcess ? 'Saving...' : 'Save Data Process'}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </Modal>
 

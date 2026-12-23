@@ -40,9 +40,10 @@ export const RECRUITMENT_STATUS = {
   NEW_INFO: 30,
   UPDATE_COMPLETED: 31,
   SENT_MESSAGE: 32,
+  DISPATCH_FAILURE: 33,
 };
 
-export const RECRUITMENT_STATUS_MAX = 32;
+export const RECRUITMENT_STATUS_MAX = 33;
 
 // ============================================================
 // RECEIVED INFO WORKFLOW STATUS - INTEGER MAPPING (1-based)
@@ -141,6 +142,7 @@ export const RecruitmentStatus = {
   30: 'New Info',
   31: 'Update Completed',
   32: 'Sent Message',
+  33: 'Dispatch Failure',
 };
 
 /** Tailwind badge classes per status type */
@@ -178,6 +180,7 @@ export const StatusColors = {
     29: 'bg-[#FFF1F2] text-[#BE123C] border-[#FB7185]/40', // Urgent Note
     30: 'bg-[#F0F9FF] text-[#0369A1] border-[#38BDF8]/40', // New Info
     32: 'bg-[#F0F9FF] text-[#0284C7] border-[#38BDF8]/40', // Sent Message
+    33: 'bg-[#FEF2F2] text-[#B91C1C] border-[#FCA5A5]', // Dispatch Failure
   },
   approval: {
     0: 'bg-[#FFFBEB] text-[#B45309] border-[#FBBF24]/40', // Pending
@@ -270,18 +273,18 @@ export const isWorkflowStatusHistory = (item) => {
   if (!item) return false;
 
   // If explicit workflow eventType is present
-  if (item.eventType && ['workflow_status', 'status_update', 'status'].includes(item.eventType)) {
+  if (item.eventType && ['workflow_status', 'status_update', 'status', 'data_process_update'].includes(item.eventType)) {
     return true;
   }
-  if (item.type && ['workflow_status', 'status_update', 'status'].includes(item.type)) {
+  if (item.type && ['workflow_status', 'status_update', 'status', 'data_process_update'].includes(item.type)) {
     return true;
   }
 
   // Exclude non-workflow event types if present
-  if (item.eventType && !['workflow_status', 'status_update', 'status'].includes(item.eventType)) {
+  if (item.eventType && !['workflow_status', 'status_update', 'status', 'data_process_update'].includes(item.eventType)) {
     return false;
   }
-  if (item.type && !['workflow_status', 'status_update', 'status'].includes(item.type)) {
+  if (item.type && !['workflow_status', 'status_update', 'status', 'data_process_update'].includes(item.type)) {
     return false;
   }
 

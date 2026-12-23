@@ -35,6 +35,31 @@ const {
   isDuplicateKeyError,
   MAX_GENERATION_ATTEMPTS,
 } = require('../utils/idNumberGenerator');
+const DATA_PROCESS_KEYS = [
+  'authentication',
+  'affiliation',
+  'slaCancellation',
+  'onHold',
+  'dataReceived',
+  'dataDispute',
+  'urgentRequest',
+  'portalIssue',
+];
+
+const DATA_PROCESS_LABELS = {
+  authentication: 'Authentication',
+  affiliation: 'Affiliation',
+  slaCancellation: 'SLA Cancellation',
+  onHold: 'On Hold',
+  dataReceived: 'Data Received',
+  dataDispute: 'Data Dispute',
+  urgentRequest: 'Urgent Request',
+  portalIssue: 'Portal Issue',
+};
+
+const getDefaultDataProcess = () =>
+  DATA_PROCESS_KEYS.reduce((acc, key) => ({ ...acc, [key]: false }), {});
+
 const { getAgeDateRange, calculateAgeInDays } = require('../utils/ageFilterHelper');
 
 const normalizeRequestRecord = (doc) => {
@@ -79,6 +104,13 @@ const normalizeRequestRecord = (doc) => {
 
   obj.remarks = obj.remarks || '';
   obj.remarksHistory = Array.isArray(obj.remarksHistory) ? obj.remarksHistory : [];
+
+  // Normalize Data Process toggles (independent of Conditions Required)
+  obj.dataProcess = {
+    ...getDefaultDataProcess(),
+    ...(typeof obj.dataProcess === 'object' && obj.dataProcess !== null ? obj.dataProcess : {}),
+  };
+
   const reqLet = obj.requestLetter || {};
   const reqLetGridfsId = reqLet.gridfsId ? String(reqLet.gridfsId) : '';
   obj.requestLetter = {
@@ -138,7 +170,7 @@ const normalizeRequestRecord = (doc) => {
   return obj;
 };
 
-const buildListQuery = ({ search = '', status = '', domain = '', location = '', age = '' }) => {
+const buildListQuery = ({ search = '', status = '', domain = '', location = '', age = '', dataProcess = '' }) => {
   const query = {};
 
   if (search) {
@@ -174,6 +206,11 @@ const buildListQuery = ({ search = '', status = '', domain = '', location = '', 
     }
   }
 
+  // Data Process filter: show records where the selected toggle is ON
+  if (dataProcess && DATA_PROCESS_KEYS.includes(dataProcess)) {
+    query[`dataProcess.${dataProcess}`] = true;
+  }
+
   return query;
 };
 
@@ -185,11 +222,12 @@ const getRequestInfos = async (queryParams) => {
     status = '',
     location = '',
     age = '',
+    dataProcess = '',
     sortBy = 'updatedOn',
     sortOrder = 'desc',
   } = queryParams;
 
-  const query = buildListQuery({ search, status, location, age });
+  const query = buildListQuery({ search, status, location, age, dataProcess });
   const pageNum = parseInt(page, 10);
   const limitNum = parseInt(limit, 10);
   const skip = (pageNum - 1) * limitNum;
@@ -213,7 +251,7 @@ const getRequestInfos = async (queryParams) => {
 
 const ANALYTICS_QUEUE_MAP = {
   Novation: [30, 1],
-  'In Progress': [0, 2, 3, 5, 6, 7, 8, 12, 14, 16, 19, 20, 21, 26, 29, 32],
+  'In Progress': [0, 2, 3, 5, 6, 7, 8, 12, 14, 16, 19, 20, 21, 26, 29, 32, 33],
   Cancellation: [15, 18],
   'Need Help': [22],
   Documentation: [25],
@@ -707,6 +745,45 @@ const updateRemarks = async (id, remarks, editorName) => {
   return normalizeRequestRecord(saved);
 };
 
+const updateDataProcess = async (id, payload = {}, editorName) => {
+  const record = await RequestInfo.findById(id);
+  if (!record) {
+    throw new AppError('Record not found', 404);
+  }
+
+  const current = record.dataProcess || getDefaultDataProcess();
+  const updatedDataProcess = { ...current };
+  const changedKeys = [];
+
+  DATA_PROCESS_KEYS.forEach((key) => {
+    if (payload[key] !== undefined && payload[key] !== null) {
+      const boolVal = payload[key] === true || payload[key] === 'true';
+      if (updatedDataProcess[key] !== boolVal) {
+        updatedDataProcess[key] = boolVal;
+        changedKeys.push(key);
+      }
+    }
+  });
+
+  record.dataProcess = updatedDataProcess;
+  record.updatedBy = editorName;
+  record.updatedOn = new Date();
+
+  if (changedKeys.length > 0) {
+    record.statusHistory = record.statusHistory || [];
+    record.statusHistory.push({
+      status: record.status || 0,
+      description: `Data Process updated: ${changedKeys.map((k) => DATA_PROCESS_LABELS[k]).join(', ')}`,
+      eventType: 'data_process_update',
+      updatedBy: editorName,
+      updatedOn: new Date(),
+    });
+  }
+
+  const saved = await record.save();
+  return normalizeRequestRecord(saved);
+};
+
 const updateCrStatus = async (id, payload, editorName, file) => {
   const record = await RequestInfo.findById(id);
   if (!record) {
@@ -1003,6 +1080,7 @@ module.exports = {
   streamAnalyticsDocument,
   deleteAnalyticsDocument,
   deleteStatusHistory,
+  updateDataProcess,
   getAnalyticsQueueCounts,
   ANALYTICS_QUEUE_MAP,
 };

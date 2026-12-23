@@ -152,6 +152,32 @@ const requestInfoValidators = {
         }
         return true;
       }),
+    query('dataProcess')
+      .optional({ values: 'falsy' })
+      .trim()
+      .isIn([
+        '',
+        'authentication',
+        'affiliation',
+        'slaCancellation',
+        'onHold',
+        'dataReceived',
+        'dataDispute',
+        'urgentRequest',
+        'portalIssue',
+      ])
+      .withMessage('Invalid data process filter'),
+  ],
+  updateDataProcess: [
+    param('id').isMongoId().withMessage('Valid record id is required'),
+    body('authentication').optional({ values: 'falsy' }).isBoolean().withMessage('authentication must be a boolean'),
+    body('affiliation').optional({ values: 'falsy' }).isBoolean().withMessage('affiliation must be a boolean'),
+    body('slaCancellation').optional({ values: 'falsy' }).isBoolean().withMessage('slaCancellation must be a boolean'),
+    body('onHold').optional({ values: 'falsy' }).isBoolean().withMessage('onHold must be a boolean'),
+    body('dataReceived').optional({ values: 'falsy' }).isBoolean().withMessage('dataReceived must be a boolean'),
+    body('dataDispute').optional({ values: 'falsy' }).isBoolean().withMessage('dataDispute must be a boolean'),
+    body('urgentRequest').optional({ values: 'falsy' }).isBoolean().withMessage('urgentRequest must be a boolean'),
+    body('portalIssue').optional({ values: 'falsy' }).isBoolean().withMessage('portalIssue must be a boolean'),
   ],
 };
 

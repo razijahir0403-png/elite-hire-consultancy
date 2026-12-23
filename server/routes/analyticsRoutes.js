@@ -16,6 +16,7 @@ const {
   uploadCompanyProfile,
   updateConditions,
   updateRemarks,
+  updateDataProcess,
   updateCrStatus,
   streamAnalyticsDocument,
   deleteAnalyticsDocument,
@@ -118,6 +119,14 @@ router.put(
   requestInfoValidators.idParam,
   validate,
   updateConditions
+);
+
+// Data Process toggle endpoint
+router.put(
+  '/:id/data-process',
+  requestInfoValidators.idParam,
+  validate,
+  updateDataProcess
 );
 
 router.put(

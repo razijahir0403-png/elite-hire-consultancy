@@ -61,9 +61,10 @@ const RECRUITMENT_STATUS = {
   NEW_INFO: 30,
   UPDATE_COMPLETED: 31,
   SENT_MESSAGE: 32,
+  DISPATCH_FAILURE: 33,
 };
 
-const RECRUITMENT_STATUS_MAX = 32;
+const RECRUITMENT_STATUS_MAX = 33;
 
 const RECEIVED_INFO_STATUS = {
   NEW_INFO: 1,
@@ -165,6 +166,7 @@ const RecruitmentStatusLabel = {
   30: 'New Info',
   31: 'Update Completed',
   32: 'Sent Message',
+  33: 'Dispatch Failure',
 };
 
 const RECRUITMENT_TEXT_TO_CODE = Object.entries(RecruitmentStatusLabel).reduce((acc, [code, label]) => {
@@ -219,18 +221,18 @@ const isWorkflowStatusHistory = (item) => {
   if (!item) return false;
 
   // If explicit workflow eventType is present
-  if (item.eventType && ['workflow_status', 'status_update', 'status'].includes(item.eventType)) {
+  if (item.eventType && ['workflow_status', 'status_update', 'status', 'data_process_update'].includes(item.eventType)) {
     return true;
   }
-  if (item.type && ['workflow_status', 'status_update', 'status'].includes(item.type)) {
+  if (item.type && ['workflow_status', 'status_update', 'status', 'data_process_update'].includes(item.type)) {
     return true;
   }
 
   // Exclude non-workflow event types if present
-  if (item.eventType && !['workflow_status', 'status_update', 'status'].includes(item.eventType)) {
+  if (item.eventType && !['workflow_status', 'status_update', 'status', 'data_process_update'].includes(item.eventType)) {
     return false;
   }
-  if (item.type && !['workflow_status', 'status_update', 'status'].includes(item.type)) {
+  if (item.type && !['workflow_status', 'status_update', 'status', 'data_process_update'].includes(item.type)) {
     return false;
   }
 

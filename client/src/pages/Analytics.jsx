@@ -31,7 +31,10 @@ import {
   sanitizeContactNumberInput,
 } from '../utils/contactNumber';
 import { isValidEmail, normalizeEmail } from '../utils/email';
-import { recruitmentFilterOptions, RECRUITMENT_STATUS } from '../utils/statusMaster';
+import {
+  recruitmentFilterOptions, RECRUITMENT_STATUS
+} from '../utils/statusMaster';
+import { DATA_PROCESS_FILTER_OPTIONS } from '../utils/dataProcessMaster';
 import StatusBadge from '../components/StatusBadge';
 import SearchableDropdown from '../components/SearchableDropdown';
 import { formatDateDDMMYYYY, formatDateTimeDDMMYYYY } from '../utils/dateFormatter';
@@ -41,7 +44,7 @@ const ANALYTICS_STATUS_OPTIONS = recruitmentFilterOptions.filter(
 );
 const ANALYTICS_QUEUE_MAP = {
   Novation: [30, 1],
-  'In Progress': [0, 6, 7, 8, 14, 16, 19, 21, 26, 29, 32],
+  'In Progress': [0, 6, 7, 8, 14, 16, 19, 21, 26, 29, 32, 33],
   Cancellation: [15, 18],
   'Need Help': [22],
   Documentation: [25],
@@ -92,6 +95,7 @@ const Analytics = () => {
   const [statusFilter, setStatusFilter] = useState('');
   const [ageFilter, setAgeFilter] = useState('All');
   const [locationFilter, setLocationFilter] = useState('');
+  const [dataProcessFilter, setDataProcessFilter] = useState('');
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
   const { user, isAdmin } = useAuth();
@@ -129,40 +133,42 @@ const Analytics = () => {
   const [formErrors, setFormErrors] = useState({});
 
   // Fetch list of records from backend API
+  const buildListParams = (pageNum = page, limitNum = limit) => {
+    let statusParam = '';
+
+    if (queueFilter && statusFilter) {
+      // Both queue and status filter selected - check if status is in queue's statuses
+      const queueStatuses = ANALYTICS_QUEUE_MAP[queueFilter] || [];
+      const selectedStatus = Number(statusFilter);
+      if (queueStatuses.includes(selectedStatus)) {
+        statusParam = statusFilter;
+      } else {
+        statusParam = '-1';
+      }
+    } else if (queueFilter) {
+      statusParam = ANALYTICS_QUEUE_MAP[queueFilter].join(',');
+    } else {
+      statusParam = statusFilter;
+    }
+
+    return {
+      page: pageNum,
+      limit: limitNum,
+      search,
+      status: statusParam,
+      age: ageFilter === 'All' ? '' : ageFilter,
+      location: locationFilter,
+      dataProcess: dataProcessFilter,
+      sortBy,
+      sortOrder,
+    };
+  };
+
   const fetchRecords = async () => {
     setLoading(true);
     try {
-      let statusParam = '';
-
-      if (queueFilter && statusFilter) {
-        // Both queue and status filter selected - check if status is in queue's statuses
-        const queueStatuses = ANALYTICS_QUEUE_MAP[queueFilter] || [];
-        const selectedStatus = Number(statusFilter);
-        if (queueStatuses.includes(selectedStatus)) {
-          statusParam = statusFilter; // Use the selected status since it's in the queue
-        } else {
-          // Selected status not in this queue - return empty results
-          statusParam = '-1'; // Invalid status that won't match any records
-        }
-      } else if (queueFilter) {
-        // Only queue selected - use all queue statuses
-        statusParam = ANALYTICS_QUEUE_MAP[queueFilter].join(',');
-      } else {
-        // No queue selected - use status filter (or empty)
-        statusParam = statusFilter;
-      }
-
       const { data } = await api.get('/analytics', {
-        params: {
-          page,
-          limit,
-          search,
-          status: statusParam,
-          age: ageFilter === 'All' ? '' : ageFilter,
-          location: locationFilter,
-          sortBy,
-          sortOrder
-        }
+        params: buildListParams()
       });
       setRecords(data.records);
       setTotalPages(data.pagination.totalPages);
@@ -190,7 +196,7 @@ const Analytics = () => {
   useEffect(() => {
     fetchRecords();
     fetchQueueCounts();
-  }, [page, limit, statusFilter, ageFilter, locationFilter, sortBy, sortOrder, queueFilter]);
+  }, [page, limit, statusFilter, ageFilter, locationFilter, dataProcessFilter, sortBy, sortOrder, queueFilter]);
 
   // Listen for audit trail updates from sidebar Update Status
   useEffect(() => {
@@ -222,29 +228,17 @@ const Analytics = () => {
     setPage(1);
   };
 
-  const hasActiveFilters = Boolean(search || statusFilter || ageFilter !== 'All' || locationFilter || queueFilter);
+  const hasActiveFilters = Boolean(search || statusFilter || ageFilter !== 'All' || locationFilter || dataProcessFilter || queueFilter);
 
   const fetchAllRecordsForExport = async () => {
     const pageSize = 100;
-    const filterParams = {
-      search,
-      status: statusFilter,
-      age: ageFilter === 'All' ? '' : ageFilter,
-      location: locationFilter,
-      sortBy,
-      sortOrder,
-    };
     const allRecords = [];
     let currentPage = 1;
     let pagesToFetch = 1;
 
     do {
       const { data } = await api.get('/analytics', {
-        params: {
-          page: currentPage,
-          limit: pageSize,
-          ...filterParams,
-        },
+        params: buildListParams(currentPage, pageSize),
       });
       allRecords.push(...(data.records || []));
       pagesToFetch = data.pagination?.totalPages || 1;
@@ -288,6 +282,7 @@ const Analytics = () => {
     setStatusFilter('');
     setAgeFilter('All');
     setLocationFilter('');
+    setDataProcessFilter('');
     setQueueFilter(null);
     setPage(1);
   };
@@ -502,7 +497,7 @@ const Analytics = () => {
 
       {/* Filter and Search Form */}
       <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
-        <form onSubmit={handleSearchSubmit} className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-4 items-end">
+        <form onSubmit={handleSearchSubmit} className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-6 gap-4 items-end">
           {/* Search Box */}
           <div className="space-y-1.5 col-span-1 sm:col-span-2">
             <label className="text-xs text-slate-500 font-bold uppercase tracking-wider">Search Keyword</label>
@@ -515,6 +510,21 @@ const Analytics = () => {
               />
               <Search className="absolute left-3 top-2.5 text-slate-400" size={14} />
             </div>
+          </div>
+
+          {/* Data Process filter */}
+          <div className="space-y-1.5">
+            <label className="text-xs text-slate-500 font-bold uppercase tracking-wider">Data Process</label>
+            <SearchableDropdown
+              value={dataProcessFilter}
+              onChange={(e) => { setDataProcessFilter(e.target.value); setPage(1); }}
+              options={DATA_PROCESS_FILTER_OPTIONS}
+              placeholder="All Data Processes"
+              emptyOptionLabel="All Data Processes"
+              emptyOptionValue=""
+              buttonClassName="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:border-brand-800 focus:ring-1 focus:ring-brand-800 text-xs font-medium"
+              searchPlaceholder="Search data process..."
+            />
           </div>
 
           {/* Status filter */}
@@ -556,7 +566,7 @@ const Analytics = () => {
             >
               Search
             </button>
-            {(search || statusFilter || ageFilter !== 'All' || locationFilter) && (
+            {(search || statusFilter || ageFilter !== 'All' || locationFilter || dataProcessFilter) && (
               <button
                 type="button"
                 onClick={resetFilters}
