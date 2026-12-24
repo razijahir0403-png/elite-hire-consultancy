@@ -26,6 +26,9 @@ const {
   CR_CODE_TO_KEY,
   CR_LABEL_TO_CODE,
   CR_STATUS_OPTIONS,
+  ANALYTICS_CONDITIONS,
+  ANALYTICS_CONDITION_KEYS,
+  getAnalyticsConditionLabel,
   toCrStatusCode,
   getCrStatusLabel,
   getCrStatusKey,
@@ -35,32 +38,66 @@ const {
   isDuplicateKeyError,
   MAX_GENERATION_ATTEMPTS,
 } = require('../utils/idNumberGenerator');
-const DATA_PROCESS_KEYS = [
-  'authentication',
-  'affiliation',
-  'slaCancellation',
-  'onHold',
-  'dataReceived',
-  'dataDispute',
-  'urgentRequest',
-  'portalIssue',
-];
+const { getAgeDateRange, calculateAgeInDays } = require('../utils/ageFilterHelper');
 
-const DATA_PROCESS_LABELS = {
-  authentication: 'Authentication',
-  affiliation: 'Affiliation',
-  slaCancellation: 'SLA Cancellation',
-  onHold: 'On Hold',
-  dataReceived: 'Data Received',
-  dataDispute: 'Data Dispute',
-  urgentRequest: 'Urgent Request',
-  portalIssue: 'Portal Issue',
+const normalizeConditionChecklist = (items) => {
+  const byKey = new Map();
+  if (Array.isArray(items)) {
+    items.forEach((item) => {
+      if (!item || !ANALYTICS_CONDITION_KEYS.includes(item.key)) return;
+      byKey.set(item.key, {
+        key: item.key,
+        enabled: item.enabled === true || item.enabled === 'true',
+        reason: String(item.reason || ''),
+        updatedAt: item.updatedAt ? new Date(item.updatedAt) : new Date(),
+      });
+    });
+  }
+  return ANALYTICS_CONDITIONS.map((condition) => {
+    const saved = byKey.get(condition.key);
+    return saved
+      ? { key: condition.key, enabled: saved.enabled, reason: saved.reason, updatedAt: saved.updatedAt }
+      : { key: condition.key, enabled: false, reason: '', updatedAt: new Date() };
+  });
 };
 
-const getDefaultDataProcess = () =>
-  DATA_PROCESS_KEYS.reduce((acc, key) => ({ ...acc, [key]: false }), {});
+const prepareConditionChecklist = (items) => {
+  if (!Array.isArray(items)) {
+    throw new AppError('Invalid conditions payload.', 400);
+  }
 
-const { getAgeDateRange, calculateAgeInDays } = require('../utils/ageFilterHelper');
+  const byKey = new Map();
+  const enabledKeys = new Set();
+
+  items.forEach((item) => {
+    if (!item || !ANALYTICS_CONDITION_KEYS.includes(item.key)) {
+      throw new AppError('Invalid condition in checklist.', 400);
+    }
+    const enabled = item.enabled === true || item.enabled === 'true';
+    const reason = String(item.reason || '').trim();
+
+    if (enabled) {
+      enabledKeys.add(item.key);
+      if (!reason) {
+        throw new AppError(`Reason is mandatory for "${getAnalyticsConditionLabel(item.key)}" condition.`, 400);
+      }
+    }
+
+    // Only the single selected condition is persisted with a reason; disabled conditions are cleared.
+    byKey.set(item.key, { key: item.key, enabled, reason: enabled ? reason : '', updatedAt: new Date() });
+  });
+
+  if (enabledKeys.size > 1) {
+    throw new AppError('Only one condition can be enabled at a time.', 400);
+  }
+
+  return ANALYTICS_CONDITIONS.map((condition) => byKey.get(condition.key) || {
+    key: condition.key,
+    enabled: false,
+    reason: '',
+    updatedAt: new Date(),
+  });
+};
 
 const normalizeRequestRecord = (doc) => {
   if (!doc) return doc;
@@ -101,15 +138,10 @@ const normalizeRequestRecord = (doc) => {
   obj.crStatus = crStatusCode ? getCrStatusLabel(crStatusCode) : 'NA'; // Human-readable label (never raw number in UI)
   obj.activeCondition = crStatusCode ? getCrStatusLabel(crStatusCode) : '';
   obj.onHoldDeadline = obj.onHoldDeadline || null;
+  obj.conditionChecklist = normalizeConditionChecklist(obj.conditionChecklist);
 
   obj.remarks = obj.remarks || '';
   obj.remarksHistory = Array.isArray(obj.remarksHistory) ? obj.remarksHistory : [];
-
-  // Normalize Data Process toggles (independent of Conditions Required)
-  obj.dataProcess = {
-    ...getDefaultDataProcess(),
-    ...(typeof obj.dataProcess === 'object' && obj.dataProcess !== null ? obj.dataProcess : {}),
-  };
 
   const reqLet = obj.requestLetter || {};
   const reqLetGridfsId = reqLet.gridfsId ? String(reqLet.gridfsId) : '';
@@ -170,7 +202,7 @@ const normalizeRequestRecord = (doc) => {
   return obj;
 };
 
-const buildListQuery = ({ search = '', status = '', domain = '', location = '', age = '', dataProcess = '' }) => {
+const buildListQuery = ({ search = '', status = '', domain = '', location = '', age = '', condition = '' }) => {
   const query = {};
 
   if (search) {
@@ -206,9 +238,9 @@ const buildListQuery = ({ search = '', status = '', domain = '', location = '', 
     }
   }
 
-  // Data Process filter: show records where the selected toggle is ON
-  if (dataProcess && DATA_PROCESS_KEYS.includes(dataProcess)) {
-    query[`dataProcess.${dataProcess}`] = true;
+  // Conditions Required filter: match records where the selected condition is currently enabled
+  if (condition && ANALYTICS_CONDITION_KEYS.includes(condition)) {
+    query.conditionChecklist = { $elemMatch: { key: condition, enabled: true } };
   }
 
   return query;
@@ -222,12 +254,12 @@ const getRequestInfos = async (queryParams) => {
     status = '',
     location = '',
     age = '',
-    dataProcess = '',
+    condition = '',
     sortBy = 'updatedOn',
     sortOrder = 'desc',
   } = queryParams;
 
-  const query = buildListQuery({ search, status, location, age, dataProcess });
+  const query = buildListQuery({ search, status, location, age, condition });
   const pageNum = parseInt(page, 10);
   const limitNum = parseInt(limit, 10);
   const skip = (pageNum - 1) * limitNum;
@@ -447,7 +479,7 @@ const getStatusHistory = async (id, { all = false } = {}) => {
   const filtered = all
     ? history
     : history.filter(
-        (item) => isWorkflowStatusHistory(item) || item?.eventType === 'cr_status_update'
+        (item) => isWorkflowStatusHistory(item) || item?.eventType === 'cr_status_update' || item?.eventType === 'conditions_update'
       );
   const mapped = filtered.map((item) => {
     const raw = item.toObject ? item.toObject() : { ...item };
@@ -646,6 +678,49 @@ const updateConditions = async (id, payload = {}, editorName) => {
     throw new AppError('Record not found', 404);
   }
 
+  // Multi-condition Conditions Required checklist (Analytics Info)
+  if (Array.isArray(payload.conditionChecklist)) {
+    const checklist = prepareConditionChecklist(payload.conditionChecklist);
+    const onHoldEnabled = checklist.some((entry) => entry.key === 'onHold' && entry.enabled);
+
+    let deadlineDate = null;
+    if (onHoldEnabled) {
+      if (!payload.onHoldDeadline) {
+        throw new AppError('Deadline date is mandatory when On Hold is enabled.', 400);
+      }
+      deadlineDate = new Date(payload.onHoldDeadline);
+      if (isNaN(deadlineDate.getTime())) {
+        throw new AppError('Please provide a valid deadline date for On Hold.', 400);
+      }
+    }
+
+    record.conditionChecklist = checklist;
+    record.onHoldDeadline = deadlineDate;
+    record.updatedBy = editorName;
+    record.updatedOn = new Date();
+
+    const enabled = checklist.filter((entry) => entry.enabled);
+    const summary = enabled.length === 0
+      ? 'Conditions Required cleared.'
+      : `Conditions Required updated: ${enabled
+        .map((entry) => `${getAnalyticsConditionLabel(entry.key)} — ${entry.reason}`)
+        .join(' | ')}${onHoldEnabled ? ` (On Hold deadline: ${deadlineDate.toISOString().slice(0, 10)})` : ''}`;
+
+    record.statusHistory = record.statusHistory || [];
+    record.statusHistory.push({
+      status: record.status || 0,
+      description: summary,
+      eventType: 'conditions_update',
+      updatedBy: editorName,
+      updatedOn: new Date(),
+      conditionChecklist: checklist,
+    });
+
+    const saved = await record.save();
+    return normalizeRequestRecord(saved);
+  }
+
+  // Legacy single-select CR status logic (unchanged)
   let statusCode = null;
 
   if (payload.crStatus !== undefined && payload.crStatus !== null && payload.crStatus !== '') {
@@ -740,45 +815,6 @@ const updateRemarks = async (id, remarks, editorName) => {
   }
   record.updatedBy = editorName;
   record.updatedOn = new Date();
-
-  const saved = await record.save();
-  return normalizeRequestRecord(saved);
-};
-
-const updateDataProcess = async (id, payload = {}, editorName) => {
-  const record = await RequestInfo.findById(id);
-  if (!record) {
-    throw new AppError('Record not found', 404);
-  }
-
-  const current = record.dataProcess || getDefaultDataProcess();
-  const updatedDataProcess = { ...current };
-  const changedKeys = [];
-
-  DATA_PROCESS_KEYS.forEach((key) => {
-    if (payload[key] !== undefined && payload[key] !== null) {
-      const boolVal = payload[key] === true || payload[key] === 'true';
-      if (updatedDataProcess[key] !== boolVal) {
-        updatedDataProcess[key] = boolVal;
-        changedKeys.push(key);
-      }
-    }
-  });
-
-  record.dataProcess = updatedDataProcess;
-  record.updatedBy = editorName;
-  record.updatedOn = new Date();
-
-  if (changedKeys.length > 0) {
-    record.statusHistory = record.statusHistory || [];
-    record.statusHistory.push({
-      status: record.status || 0,
-      description: `Data Process updated: ${changedKeys.map((k) => DATA_PROCESS_LABELS[k]).join(', ')}`,
-      eventType: 'data_process_update',
-      updatedBy: editorName,
-      updatedOn: new Date(),
-    });
-  }
 
   const saved = await record.save();
   return normalizeRequestRecord(saved);
@@ -1080,7 +1116,6 @@ module.exports = {
   streamAnalyticsDocument,
   deleteAnalyticsDocument,
   deleteStatusHistory,
-  updateDataProcess,
   getAnalyticsQueueCounts,
   ANALYTICS_QUEUE_MAP,
 };

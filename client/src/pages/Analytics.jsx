@@ -34,7 +34,7 @@ import { isValidEmail, normalizeEmail } from '../utils/email';
 import {
   recruitmentFilterOptions, RECRUITMENT_STATUS
 } from '../utils/statusMaster';
-import { DATA_PROCESS_FILTER_OPTIONS } from '../utils/dataProcessMaster';
+import { ANALYTICS_CONDITIONS, ANALYTICS_CONDITION_LABELS } from '../utils/crStatusMaster';
 import StatusBadge from '../components/StatusBadge';
 import SearchableDropdown from '../components/SearchableDropdown';
 import { formatDateDDMMYYYY, formatDateTimeDDMMYYYY } from '../utils/dateFormatter';
@@ -50,6 +50,16 @@ const ANALYTICS_QUEUE_MAP = {
   Documentation: [25],
   Completed: [13],
   'Required Session': [27, 28],
+};
+
+const CONDITIONS_REQUIRED_FILTER_OPTIONS = [
+  { value: '', label: 'All Conditions' },
+  ...ANALYTICS_CONDITIONS.map((condition) => ({ value: condition.key, label: condition.label })),
+];
+
+const getEnabledConditionName = (record) => {
+  const item = (record?.conditionChecklist || []).find((entry) => entry.enabled);
+  return item ? (ANALYTICS_CONDITION_LABELS[item.key] || item.key) : '-';
 };
 
 const QUEUE_ICONS = {
@@ -95,7 +105,6 @@ const Analytics = () => {
   const [statusFilter, setStatusFilter] = useState('');
   const [ageFilter, setAgeFilter] = useState('All');
   const [locationFilter, setLocationFilter] = useState('');
-  const [dataProcessFilter, setDataProcessFilter] = useState('');
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
   const { user, isAdmin } = useAuth();
@@ -108,6 +117,7 @@ const Analytics = () => {
   // Queue dashboard state
   const [queueCounts, setQueueCounts] = useState({});
   const [queueFilter, setQueueFilter] = useState(null);
+  const [conditionFilter, setConditionFilter] = useState('');
 
   // Modals visibility state
   const [isAddEditOpen, setIsAddEditOpen] = useState(false);
@@ -158,7 +168,7 @@ const Analytics = () => {
       status: statusParam,
       age: ageFilter === 'All' ? '' : ageFilter,
       location: locationFilter,
-      dataProcess: dataProcessFilter,
+      condition: conditionFilter,
       sortBy,
       sortOrder,
     };
@@ -196,7 +206,7 @@ const Analytics = () => {
   useEffect(() => {
     fetchRecords();
     fetchQueueCounts();
-  }, [page, limit, statusFilter, ageFilter, locationFilter, dataProcessFilter, sortBy, sortOrder, queueFilter]);
+  }, [page, limit, statusFilter, ageFilter, locationFilter, conditionFilter, sortBy, sortOrder, queueFilter]);
 
   // Listen for audit trail updates from sidebar Update Status
   useEffect(() => {
@@ -228,7 +238,7 @@ const Analytics = () => {
     setPage(1);
   };
 
-  const hasActiveFilters = Boolean(search || statusFilter || ageFilter !== 'All' || locationFilter || dataProcessFilter || queueFilter);
+  const hasActiveFilters = Boolean(search || statusFilter || ageFilter !== 'All' || locationFilter || conditionFilter || queueFilter);
 
   const fetchAllRecordsForExport = async () => {
     const pageSize = 100;
@@ -282,7 +292,7 @@ const Analytics = () => {
     setStatusFilter('');
     setAgeFilter('All');
     setLocationFilter('');
-    setDataProcessFilter('');
+    setConditionFilter('');
     setQueueFilter(null);
     setPage(1);
   };
@@ -512,18 +522,18 @@ const Analytics = () => {
             </div>
           </div>
 
-          {/* Data Process filter */}
+          {/* Conditions Required filter */}
           <div className="space-y-1.5">
-            <label className="text-xs text-slate-500 font-bold uppercase tracking-wider">Data Process</label>
+            <label className="text-xs text-slate-500 font-bold uppercase tracking-wider">Conditions Required</label>
             <SearchableDropdown
-              value={dataProcessFilter}
-              onChange={(e) => { setDataProcessFilter(e.target.value); setPage(1); }}
-              options={DATA_PROCESS_FILTER_OPTIONS}
-              placeholder="All Data Processes"
-              emptyOptionLabel="All Data Processes"
+              value={conditionFilter}
+              onChange={(e) => { setConditionFilter(e.target.value); setPage(1); }}
+              options={CONDITIONS_REQUIRED_FILTER_OPTIONS}
+              placeholder="All Conditions"
+              emptyOptionLabel="All Conditions"
               emptyOptionValue=""
               buttonClassName="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:border-brand-800 focus:ring-1 focus:ring-brand-800 text-xs font-medium"
-              searchPlaceholder="Search data process..."
+              searchPlaceholder="Search condition..."
             />
           </div>
 
@@ -566,7 +576,7 @@ const Analytics = () => {
             >
               Search
             </button>
-            {(search || statusFilter || ageFilter !== 'All' || locationFilter || dataProcessFilter) && (
+            {(search || statusFilter || ageFilter !== 'All' || locationFilter || conditionFilter) && (
               <button
                 type="button"
                 onClick={resetFilters}
@@ -655,6 +665,7 @@ const Analytics = () => {
                     </div>
                   </th>
                   <th className="px-6 py-4 whitespace-nowrap min-w-[130px]">Location</th>
+                  <th className="px-6 py-4 whitespace-nowrap min-w-[160px]">Conditions Required</th>
                   <th className="px-6 py-4 whitespace-nowrap min-w-[180px]">Resource Info</th>
                   <th className="px-6 py-4 whitespace-nowrap min-w-[130px]">Status</th>
                   <th onClick={() => handleSort('updatedOn')} className="px-6 py-4 cursor-pointer hover:text-[#00D98B] whitespace-nowrap min-w-[140px]">
@@ -668,7 +679,8 @@ const Analytics = () => {
               </thead>
               <tbody className="divide-y divide-slate-100 bg-white text-xs">
                 {records.map((r) => {
-                  const urgent = r?.crStatusCode === 12 || r?.crStatus === 'Urgent Request' || r?.activeCondition === 'Urgent Request' || r?.conditionsRequired?.urgentRequest === true;
+                  const urgent = r?.crStatusCode === 12 || r?.crStatus === 'Urgent Request' || r?.activeCondition === 'Urgent Request' || r?.conditionsRequired?.urgentRequest === true || r?.conditionChecklist?.some((condition) => condition.key === 'urgentRequest' && condition.enabled);
+                  const conditionName = getEnabledConditionName(r);
                   return (
                   <tr key={r._id} className={`transition-colors border-l-4 ${urgent ? 'bg-red-50 border-l-red-500 hover:bg-red-100/70' : r.ageInDays >= 25 ? 'warning-row border-l-transparent' : 'border-l-transparent hover:bg-[#D9FFF0]/25'}`}>
                     <td className={`px-6 py-4 font-extrabold text-brand-800 whitespace-nowrap min-w-[130px] ${urgent ? 'bg-red-50' : ''}`}>
@@ -680,6 +692,9 @@ const Analytics = () => {
                     <td className={`px-6 py-4 font-bold text-slate-900 whitespace-nowrap min-w-[140px] ${urgent ? 'bg-red-50' : ''}`}>{r.domain}</td>
                     <td className={`px-6 py-4 text-slate-700 font-medium whitespace-nowrap min-w-[160px] ${urgent ? 'bg-red-50' : ''}`}>{r.companyName || '—'}</td>
                     <td className={`px-6 py-4 text-slate-600 whitespace-nowrap min-w-[130px] ${urgent ? 'bg-red-50' : ''}`}>{r.location}</td>
+                    <td className={`px-6 py-4 ${urgent ? 'bg-red-50' : ''}`}>
+                      <div className="max-w-[220px] truncate text-slate-700 font-medium" title={conditionName}>{conditionName}</div>
+                    </td>
                     <td className={`px-6 py-4 text-slate-600 whitespace-nowrap min-w-[180px] ${urgent ? 'bg-red-50' : ''}`}>
                       <div className="font-semibold text-slate-800">{r.resourcePerson || '—'}</div>
                       {r.email && (

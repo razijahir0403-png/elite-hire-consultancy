@@ -14,7 +14,6 @@ module.exports = {
   uploadCompanyProfile: requestInfoController.uploadCompanyProfile,
   updateConditions: requestInfoController.updateConditions,
   updateRemarks: requestInfoController.updateRemarks,
-  updateDataProcess: requestInfoController.updateDataProcess,
   updateCrStatus: requestInfoController.updateCrStatus,
   streamAnalyticsDocument: requestInfoController.streamAnalyticsDocument,
   deleteAnalyticsDocument: requestInfoController.deleteAnalyticsDocumentHandler,

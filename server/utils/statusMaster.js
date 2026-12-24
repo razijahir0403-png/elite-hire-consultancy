@@ -221,18 +221,18 @@ const isWorkflowStatusHistory = (item) => {
   if (!item) return false;
 
   // If explicit workflow eventType is present
-  if (item.eventType && ['workflow_status', 'status_update', 'status', 'data_process_update'].includes(item.eventType)) {
+  if (item.eventType && ['workflow_status', 'status_update', 'status'].includes(item.eventType)) {
     return true;
   }
-  if (item.type && ['workflow_status', 'status_update', 'status', 'data_process_update'].includes(item.type)) {
+  if (item.type && ['workflow_status', 'status_update', 'status'].includes(item.type)) {
     return true;
   }
 
   // Exclude non-workflow event types if present
-  if (item.eventType && !['workflow_status', 'status_update', 'status', 'data_process_update'].includes(item.eventType)) {
+  if (item.eventType && !['workflow_status', 'status_update', 'status'].includes(item.eventType)) {
     return false;
   }
-  if (item.type && !['workflow_status', 'status_update', 'status', 'data_process_update'].includes(item.type)) {
+  if (item.type && !['workflow_status', 'status_update', 'status'].includes(item.type)) {
     return false;
   }
 

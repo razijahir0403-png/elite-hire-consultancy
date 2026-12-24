@@ -42,29 +42,26 @@ import Spinner from '../components/Spinner';
 import StatusBadge from '../components/StatusBadge';
 import SearchableDropdown from '../components/SearchableDropdown';
 import { recruitmentFilterOptions, getStatusLabel, isWorkflowStatusHistory } from '../utils/statusMaster';
-import {
-  CR_STATUS_OPTIONS,
-  CR_STATUS_MAP,
-  toCrStatusCode,
-  getCrStatusLabel,
-  getCrStatusKey,
-} from '../utils/crStatusMaster';
+import { ANALYTICS_CONDITIONS, getCrStatusLabel } from '../utils/crStatusMaster';
 import { formatDateDDMMYYYY, formatDateTimeDDMMYYYY, formatDeadlineDate } from '../utils/dateFormatter';
-import { DATA_PROCESS_LIST, getDefaultDataProcess } from '../utils/dataProcessMaster';
 import {
   viewAnalyticsDocument,
   downloadAnalyticsDocument,
   getAnalyticsDocumentUrl,
 } from '../utils/analyticsDocument';
 
-const CONDITIONS_LIST = CR_STATUS_OPTIONS;
-
-const getSingleDataProcess = (source) => {
-  const next = getDefaultDataProcess();
-  const saved = source && typeof source === 'object' ? source : {};
-  const selected = DATA_PROCESS_LIST.find((dp) => saved[dp.key] === true);
-  if (selected) next[selected.key] = true;
-  return next;
+const getConditionChecklist = (checklist) => {
+  const map = new Map((Array.isArray(checklist) ? checklist : []).map((item) => [item.key, item]));
+  return ANALYTICS_CONDITIONS.map((condition) => {
+    const saved = map.get(condition.key);
+    return {
+      key: condition.key,
+      label: condition.label,
+      desc: condition.desc,
+      enabled: saved ? Boolean(saved.enabled) : false,
+      reason: saved ? saved.reason || '' : '',
+    };
+  });
 };
 
 const MAX_FILE_SIZE = 150 * 1024; // 150 KB (153,600 bytes)
@@ -141,14 +138,21 @@ const SourcingAuditTrails = () => {
   const [companyProfileError, setCompanyProfileError] = useState('');
   const [uploadingCompanyProfile, setUploadingCompanyProfile] = useState(false);
 
-  // Single active condition selection state (mutually exclusive)
-  const [selectedCondition, setSelectedCondition] = useState(null);
-  const [conditionsTab, setConditionsTab] = useState('conditions');
-  const [dataProcess, setDataProcess] = useState(getDefaultDataProcess());
-  const [onHoldDeadlineInput, setOnHoldDeadlineInput] = useState('');
+  // Conditions Required single-selection state (zero or one enabled)
+  const [selectedConditionKey, setSelectedConditionKey] = useState(null);
+  const [conditionDrafts, setConditionDrafts] = useState({}); // key -> { reason, deadline }
+  const [reasonErrors, setReasonErrors] = useState({});
   const [onHoldDeadlineError, setOnHoldDeadlineError] = useState('');
   const [savingConditions, setSavingConditions] = useState(false);
-  const [savingDataProcess, setSavingDataProcess] = useState(false);
+
+  const conditionChecklist = useMemo(() => getConditionChecklist(record?.conditionChecklist), [record?.conditionChecklist]);
+  const enabledConditions = useMemo(() => conditionChecklist.filter((entry) => entry.enabled), [conditionChecklist]);
+  const enabledConditionCount = enabledConditions.length;
+  const enabledConditionName = enabledConditions[0]?.label || '';
+
+  const selectedConditionLabel = selectedConditionKey
+    ? ANALYTICS_CONDITIONS.find((condition) => condition.key === selectedConditionKey)?.label || ''
+    : '';
 
   // Remarks state: read-only by default when existing remarks present
   const [remarks, setRemarks] = useState('');
@@ -235,11 +239,13 @@ const SourcingAuditTrails = () => {
   // Determine if active On-Hold warning should be displayed
   const isOnHoldWarningVisible = useMemo(() => {
     if (!record) return false;
-    // Check if CR Status or activeCondition is On-Hold
+    // Check if CR Status, activeCondition, conditionsRequired or the new checklist is On-Hold
+    const checklistOnHold = conditionChecklist.find((entry) => entry.key === 'onHold')?.enabled;
     const isHoldStatus =
       record.crStatus === 'On-Hold' ||
       record.activeCondition === 'On-Hold' ||
-      record.conditionsRequired?.onHold;
+      record.conditionsRequired?.onHold ||
+      checklistOnHold;
 
     if (!isHoldStatus || !record.onHoldDeadline) {
       return false;
@@ -254,17 +260,19 @@ const SourcingAuditTrails = () => {
     const deadlineEndOfDay = new Date(deadline);
     deadlineEndOfDay.setHours(23, 59, 59, 999);
     return new Date() < deadlineEndOfDay;
-  }, [record?.crStatus, record?.activeCondition, record?.onHoldDeadline, record?.conditionsRequired?.onHold]);
+  }, [record?.crStatus, record?.activeCondition, record?.onHoldDeadline, record?.conditionsRequired?.onHold, conditionChecklist]);
 
   // Determine if the Urgent Request popup should be displayed for this record
   const isUrgentRequestVisible = useMemo(() => {
     if (!record) return false;
+    const checklistUrgent = conditionChecklist.find((entry) => entry.key === 'urgentRequest')?.enabled;
     return (
       record.crStatus === 'Urgent Request' ||
       record.activeCondition === 'Urgent Request' ||
-      record.conditionsRequired?.urgentRequest === true
+      record.conditionsRequired?.urgentRequest === true ||
+      checklistUrgent
     );
-  }, [record?.crStatus, record?.activeCondition, record?.conditionsRequired?.urgentRequest]);
+  }, [record?.crStatus, record?.activeCondition, record?.conditionsRequired?.urgentRequest, conditionChecklist]);
 
   // Latest updated remark for the selected record
   const latestRemark = useMemo(() => {
@@ -283,7 +291,7 @@ const SourcingAuditTrails = () => {
   const filteredHistory = useMemo(() => {
     let result = Array.isArray(historyList)
       ? historyList.filter(
-        (item) => isWorkflowStatusHistory(item) || item?.eventType === 'cr_status_update'
+        (item) => isWorkflowStatusHistory(item) || item?.eventType === 'cr_status_update' || item?.eventType === 'conditions_update'
       )
       : [];
 
@@ -478,14 +486,34 @@ const SourcingAuditTrails = () => {
     }
   };
 
-  // Open Conditions Required / Data Process modal with current saved state (numeric 1-10)
+  // Open Conditions Required modal with the saved selection and drafts
   const handleOpenConditionsModal = () => {
-    const code = toCrStatusCode(record?.crStatusCode || record?.crStatus || record?.activeCondition);
-    setSelectedCondition(code);
-    setOnHoldDeadlineInput(record?.onHoldDeadline ? toDateInputValue(record.onHoldDeadline) : '');
+    const saved = Array.isArray(record?.conditionChecklist) ? record.conditionChecklist : [];
+    const drafts = {};
+    let firstEnabledKey = null;
+
+    saved.forEach((item) => {
+      if (!item || !item.key) return;
+      if (item.enabled) {
+        if (!firstEnabledKey) firstEnabledKey = item.key;
+        drafts[item.key] = {
+          reason: item.reason || '',
+          deadline: item.key === 'onHold' ? toDateInputValue(record?.onHoldDeadline) : '',
+        };
+      } else if (item.reason) {
+        // Keep disabled reasons so switching back to them restores the input
+        drafts[item.key] = { reason: item.reason, deadline: '' };
+      }
+    });
+
+    if (firstEnabledKey === 'onHold' && record?.onHoldDeadline) {
+      drafts.onHold = { ...(drafts.onHold || { reason: '' }), deadline: toDateInputValue(record.onHoldDeadline) };
+    }
+
+    setConditionDrafts(drafts);
+    setSelectedConditionKey(firstEnabledKey);
+    setReasonErrors({});
     setOnHoldDeadlineError('');
-    setDataProcess(getSingleDataProcess(record?.dataProcess));
-    setConditionsTab('conditions');
     setIsConditionsOpen(true);
   };
 
@@ -515,40 +543,110 @@ const SourcingAuditTrails = () => {
     }
   };
 
-  // Toggle single condition (mutually exclusive numeric selection)
-  const handleToggleCondition = (code) => {
-    setSelectedCondition((prev) => (prev === code ? null : code));
-    if (code !== 2) {
-      setOnHoldDeadlineError('');
-    }
+  // Update the draft (reason/deadline) for a condition without affecting the selection
+  const updateConditionDraft = (key, patch) => {
+    setConditionDrafts((prev) => ({
+      ...prev,
+      [key]: { ...(prev[key] || { reason: '', deadline: '' }), ...patch },
+    }));
   };
 
-  // Save Conditions Required
+  // Single-select (radio-style) toggle: enabling a condition turns off the previous one;
+  // turning the selected condition off clears all selections.
+  const handleToggleCondition = (key) => {
+    if (selectedConditionKey === key) {
+      setSelectedConditionKey(null);
+      setConditionDrafts((prev) => {
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+      setReasonErrors((prev) => {
+        if (!prev[key]) return prev;
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+      setOnHoldDeadlineError('');
+      return;
+    }
+
+    // Switching preserves the previous condition's unsaved draft so it can be restored
+    setSelectedConditionKey(key);
+    setReasonErrors((prev) => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+    setOnHoldDeadlineError('');
+  };
+
+  const handleReasonChange = (value) => {
+    if (!selectedConditionKey) return;
+    updateConditionDraft(selectedConditionKey, { reason: value });
+    setReasonErrors((prev) => {
+      if (!prev[selectedConditionKey]) return prev;
+      const next = { ...prev };
+      delete next[selectedConditionKey];
+      return next;
+    });
+  };
+
+  const handleDeadlineChange = (value) => {
+    if (selectedConditionKey !== 'onHold') return;
+    updateConditionDraft('onHold', { deadline: value });
+    setOnHoldDeadlineError('');
+  };
+
+  // Reset the selection, drafts and validation errors
+  const handleClearAllConditions = () => {
+    setSelectedConditionKey(null);
+    setConditionDrafts({});
+    setReasonErrors({});
+    setOnHoldDeadlineError('');
+  };
+
+  // Save Conditions Required (single selection with mandatory reason and On Hold deadline)
   const handleSaveConditions = async () => {
-    // If On-Hold (code 2) is selected, deadline date is mandatory
-    if (selectedCondition === 2 && !onHoldDeadlineInput) {
-      const err = 'Deadline date is mandatory when On-Hold condition is selected.';
-      setOnHoldDeadlineError(err);
-      toast.error(err);
+    const errors = {};
+
+    if (selectedConditionKey) {
+      const draft = conditionDrafts[selectedConditionKey] || { reason: '', deadline: '' };
+      if (!draft.reason.trim()) {
+        errors[selectedConditionKey] = 'Reason is mandatory.';
+      }
+      if (selectedConditionKey === 'onHold' && !draft.deadline) {
+        errors.onHold = 'Deadline date is mandatory when On Hold is enabled.';
+      }
+    }
+
+    if (Object.keys(errors).length > 0) {
+      setReasonErrors(errors);
+      setOnHoldDeadlineError(errors.onHold || '');
+      toast.error('Please provide a reason for the selected condition and a deadline date for On Hold.');
       return;
     }
 
     setSavingConditions(true);
     try {
-      const selectedItem = CR_STATUS_OPTIONS.find((c) => c.value === selectedCondition);
-      const activeLabel = selectedItem ? selectedItem.label : '';
+      const checklist = ANALYTICS_CONDITIONS.map((condition) => {
+        const isSelected = condition.key === selectedConditionKey;
+        return {
+          key: condition.key,
+          enabled: isSelected,
+          reason: isSelected ? (conditionDrafts[selectedConditionKey]?.reason || '').trim() : '',
+        };
+      });
 
       const { data } = await api.put(`/analytics/${id}/conditions`, {
-        crStatus: selectedCondition, // Numeric value 1-10 or null
-        activeCondition: activeLabel,
-        onHoldDeadline: selectedCondition === 2 ? onHoldDeadlineInput : null,
+        conditionChecklist: checklist,
+        onHoldDeadline: selectedConditionKey === 'onHold' ? (conditionDrafts.onHold?.deadline || null) : null,
       });
 
       setRecord(data);
 
-      // Immediately reflect the newly saved CR Status history in the Audit Trail
-      // table using the latest history returned by the save API (no page refresh).
-      // Replacing the whole list prevents duplicate entries.
+      // Immediately reflect the new conditions history in the Audit Trail
       if (Array.isArray(data?.statusHistory)) {
         setHistoryList(data.statusHistory);
       } else {
@@ -557,9 +655,9 @@ const SourcingAuditTrails = () => {
       setPage(1);
 
       toast.success(
-        activeLabel
-          ? `Condition updated to "${activeLabel}" and CR Status persisted.`
-          : 'Condition cleared. CR Status set to NA.'
+        selectedConditionLabel
+          ? `Condition saved: ${selectedConditionLabel}.`
+          : 'Conditions Required cleared.'
       );
       setIsConditionsOpen(false);
     } catch (err) {
@@ -570,43 +668,14 @@ const SourcingAuditTrails = () => {
     }
   };
 
-  // Toggle a single Data Process option (single-select: enabling one clears the rest)
-  const handleToggleDataProcess = (key) => {
-    setDataProcess((prev) => {
-      const next = getDefaultDataProcess();
-      if (prev[key] !== true) next[key] = true;
-      return next;
-    });
-  };
-
-  // Save Data Process toggles without altering Conditions Required selections
-  const handleSaveDataProcess = async () => {
-    setSavingDataProcess(true);
-    try {
-      const { data } = await api.put(`/analytics/${id}/data-process`, dataProcess);
-
-      setRecord(data);
-
-      // Reflect the new audit history entry immediately (no page refresh)
-      if (Array.isArray(data?.statusHistory)) {
-        setHistoryList(data.statusHistory);
-      } else {
-        await fetchData(true);
-      }
-      setPage(1);
-
-      toast.success('Data Process toggles saved successfully.');
-      setIsConditionsOpen(false);
-    } catch (err) {
-      console.error('Data Process update error:', err);
-      toast.error(err.response?.data?.message || 'Failed to update Data Process');
-    } finally {
-      setSavingDataProcess(false);
-    }
-  };
-
   // Open Remarks Modal (read-only if existing remarks exist)
-  const selectedDataProcessLabel = DATA_PROCESS_LIST.find((dp) => dataProcess[dp.key] === true)?.label || 'None';
+  const handleOpenRemarksModal = () => {
+    const existing = record?.remarks ? record.remarks.trim() : '';
+    setRemarks(existing);
+    setIsEditingRemarks(!existing);
+    setIsRemarksOpen(true);
+  };
+
   // Delete History Record Handler (Admin only)
   const handleDeleteHistoryClick = (hist) => {
     setDeletingHistoryItem(hist);
@@ -633,13 +702,6 @@ const SourcingAuditTrails = () => {
     } finally {
       setConfirmingHistoryDelete(false);
     }
-  };
-
-  const handleOpenRemarksModal = () => {
-    const existing = record?.remarks ? record.remarks.trim() : '';
-    setRemarks(existing);
-    setIsEditingRemarks(!existing);
-    setIsRemarksOpen(true);
   };
 
   // Save Remarks
@@ -779,20 +841,20 @@ const SourcingAuditTrails = () => {
               </div>
             </div>
 
-            {/* CR Status & Total Logs */}
+            {/* Conditions Required Summary & Total Logs */}
             <div className="flex items-center space-x-3 flex-wrap gap-y-2">
               <div className="flex flex-col sm:items-end">
                 <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400">
-                  CR Status
+                  Conditions Required
                 </span>
                 <div className="mt-1">
-                  {getCrStatusLabel(record.crStatus) !== 'NA' ? (
-                    <span className="px-2.5 py-1 text-xs font-extrabold rounded-lg bg-[#D9FFF0] text-[#047857] border border-[#00D98B]/40 shadow-2xs inline-block">
-                      {getCrStatusLabel(record.crStatus)}
+                  {enabledConditionName ? (
+                    <span className="px-2.5 py-1 text-xs font-extrabold rounded-lg bg-[#D9FFF0] text-[#047857] border border-[#00D98B]/40 shadow-2xs inline-block max-w-[220px] truncate align-middle" title={enabledConditionName}>
+                      {enabledConditionName}
                     </span>
                   ) : (
                     <span className="px-2.5 py-1 text-xs font-bold rounded-lg bg-slate-100 text-slate-500 border border-slate-200 inline-block">
-                      NA
+                      -
                     </span>
                   )}
                 </div>
@@ -857,6 +919,42 @@ const SourcingAuditTrails = () => {
               </div>
             </div>
           )}
+
+          {/* Conditions Required Summary */}
+          <div className="mt-4 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+            <div className="flex items-center justify-between gap-2 mb-2.5">
+              <h4 className="text-xs font-black uppercase tracking-wider text-[#07566A]">
+                Conditions Required
+              </h4>
+              <span className="text-[11px] text-slate-500 font-medium max-w-[220px] truncate text-right" title={enabledConditionName || undefined}>
+                {enabledConditionName || '-'}
+              </span>
+            </div>
+            {enabledConditions.length === 0 ? (
+              <p className="text-xs text-slate-500">None active</p>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                {enabledConditions.map((item) => (
+                  <div key={item.key} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-[#07566A]">{item.label}</span>
+                      {item.key === 'onHold' && (
+                        <span className="text-[10px] font-bold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-md">
+                          On Hold
+                        </span>
+                      )}
+                    </div>
+                    {item.reason && <p className="mt-1 text-xs text-slate-600">{item.reason}</p>}
+                    {item.key === 'onHold' && record.onHoldDeadline && (
+                      <p className="mt-1 text-[11px] text-amber-800">
+                        Deadline: {formatDeadlineDate(record.onHoldDeadline)}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
 
           {/* Quick Contact & Metadata Row */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-4 text-xs">
@@ -996,8 +1094,8 @@ const SourcingAuditTrails = () => {
               <CheckSquare size={18} />
             </div>
             <span className="text-xs font-bold text-center">Conditions Required</span>
-            <span className="text-[10px] text-[#00B96B] font-semibold mt-0.5 truncate max-w-[120px]">
-              {getCrStatusLabel(record?.crStatus) !== 'NA' ? getCrStatusLabel(record?.crStatus) : 'None Active'}
+            <span className="text-[10px] text-[#00B96B] font-semibold mt-0.5 truncate max-w-[120px]" title={enabledConditionName || undefined}>
+              {enabledConditionName || '-'}
             </span>
           </button>
 
@@ -1183,15 +1281,15 @@ const SourcingAuditTrails = () => {
                       {/* Header: Status badge, Transition #, and Timestamp */}
                       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-2 border-b border-slate-200/60">
                         <div className="flex items-center space-x-2 flex-wrap gap-y-1">
-                          {hist.eventType === 'cr_status_update' ? (
+                          {hist.eventType === 'conditions_update' ? (
+                            <span className="px-2.5 py-1 text-xs font-extrabold rounded-lg bg-[#EAF8F3] text-[#07566A] border border-[#00B96B]/40 shadow-2xs inline-block">
+                              Conditions Updated
+                            </span>
+                          ) : hist.eventType === 'cr_status_update' ? (
                             <span className="px-2.5 py-1 text-xs font-extrabold rounded-lg bg-[#D9FFF0] text-[#047857] border border-[#00D98B]/40 shadow-2xs inline-block">
                               {getCrStatusLabel(hist.crStatus) !== 'NA'
                                 ? getCrStatusLabel(hist.crStatus)
                                 : hist.description || 'CR Status'}
-                            </span>
-                          ) : hist.eventType === 'data_process_update' ? (
-                            <span className="px-2.5 py-1 text-xs font-extrabold rounded-lg bg-[#EAF8F3] text-[#07566A] border border-[#00B96B]/40 shadow-2xs inline-block">
-                              Data Process
                             </span>
                           ) : (
                             <StatusBadge status={hist.status} type="recruitment" />
@@ -1256,7 +1354,7 @@ const SourcingAuditTrails = () => {
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/70 text-slate-500 font-bold uppercase tracking-wider text-[11px]">
                   {/* <th className="py-3 px-4">#</th> */}
-                  <th className="py-3 px-4">Workflow Status / CR Status</th>
+                  <th className="py-3 px-4">Workflow / Conditions / CR Status</th>
                   <th className="py-3 px-4">Description / Comment</th>
                   <th className="py-3 px-4">Updated By</th>
                   <th className="py-3 px-4">Date & Time</th>
@@ -1281,12 +1379,12 @@ const SourcingAuditTrails = () => {
 
                       <td className="py-3.5 px-4 whitespace-nowrap">
                         <span className="text-xs text-slate-600">
-                          {hist.eventType === 'cr_status_update'
-                            ? (getCrStatusLabel(hist.crStatus) !== 'NA'
-                              ? getCrStatusLabel(hist.crStatus)
-                              : hist.description || 'CR Status')
-                            : hist.eventType === 'data_process_update'
-                              ? 'Data Process'
+                          {hist.eventType === 'conditions_update'
+                            ? 'Conditions Updated'
+                            : hist.eventType === 'cr_status_update'
+                              ? (getCrStatusLabel(hist.crStatus) !== 'NA'
+                                ? getCrStatusLabel(hist.crStatus)
+                                : hist.description || 'CR Status')
                               : getStatusLabel('recruitment', hist.status)}
                         </span>
                       </td>
@@ -1997,147 +2095,136 @@ const SourcingAuditTrails = () => {
         </div>
       </Modal>
 
-      {/* 5. CONDITIONS REQUIRED MODAL (TWO CONDITIONS PER ROW & MUTUALLY EXCLUSIVE) */}
+      {/* 5. CONDITIONS REQUIRED MODAL (EIGHT CONDITIONS WITH INDIVIDUAL REASONS) */}
       <Modal
         isOpen={isConditionsOpen}
         onClose={() => setIsConditionsOpen(false)}
         title="Conditions Required"
-        maxWidth="max-w-2xl"
+        maxWidth="max-w-3xl"
       >
         <div className="space-y-4 text-slate-800">
-          {/* Modal Tabs */}
-          <div role="tablist" aria-label="Conditions Required and Data Process" className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={conditionsTab === 'conditions'}
-              onClick={() => setConditionsTab('conditions')}
-              className={`flex-1 px-3 py-2 rounded-lg text-xs font-extrabold transition-all cursor-pointer ${conditionsTab === 'conditions'
-                ? 'bg-white text-[#07566A] shadow-xs border border-[#B8C0CC]'
-                : 'text-slate-500 hover:text-slate-800'
-                }`}
-            >
-              Conditions Required
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={conditionsTab === 'dataProcess'}
-              onClick={() => setConditionsTab('dataProcess')}
-              className={`flex-1 px-3 py-2 rounded-lg text-xs font-extrabold transition-all cursor-pointer ${conditionsTab === 'dataProcess'
-                ? 'bg-white text-[#07566A] shadow-xs border border-[#B8C0CC]'
-                : 'text-slate-500 hover:text-slate-800'
-                }`}
-            >
-              Data Process
-            </button>
-          </div>
-
-          {conditionsTab === 'conditions' && (
-            <>
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 pb-2 border-b border-slate-100">
             <p className="text-xs text-slate-500">
-              Select one active condition for record <strong className="text-slate-800">{record?.idnumber}</strong>.
+              Select one condition for record <strong className="text-slate-800">{record?.idnumber}</strong>. The selected condition requires a reason (and a deadline for On Hold).
             </p>
             <div className="flex items-center space-x-2 text-xs">
               <span className="text-[11px] text-slate-400">
-                Active Condition:{' '}
+                Enabled:{' '}
                 <strong className="text-[#00B96B]">
-                  {getCrStatusLabel(selectedCondition)}
+                  {selectedConditionKey ? 1 : 0}
                 </strong>
               </span>
-              {selectedCondition && (
+              {selectedConditionKey && (
                 <button
                   type="button"
-                  onClick={() => setSelectedCondition(null)}
+                  onClick={handleClearAllConditions}
                   className="text-[11px] font-bold text-slate-400 hover:text-red-600 hover:underline"
                 >
-                  Clear Selection
+                  Clear All
                 </button>
               )}
             </div>
           </div>
 
-          {/* 10 Toggle Switches in Exactly Two Columns (Two conditions per row on desktop) */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[50vh] overflow-y-auto pr-1">
-            {CONDITIONS_LIST.map((cond) => {
-              const isSelected = selectedCondition === cond.value;
+          {/* Eight Toggle Switches in Two Columns (single column on mobile) */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[60vh] overflow-y-auto pr-1">
+            {ANALYTICS_CONDITIONS.map((cond) => {
+              const isSelected = selectedConditionKey === cond.key;
               return (
                 <div
-                  key={cond.value}
-                  onClick={() => handleToggleCondition(cond.value)}
-                  className={`p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${isSelected
+                  key={cond.key}
+                  onClick={() => handleToggleCondition(cond.key)}
+                  className={`p-3 rounded-xl border transition-all cursor-pointer ${isSelected
                     ? 'bg-[#EAF8F3] border-[#00B96B] shadow-2xs'
                     : 'bg-slate-50/70 border-slate-200 hover:bg-slate-50 hover:border-slate-300'
                     }`}
                 >
-                  <div className="overflow-hidden min-w-0">
-                    <span className={`text-xs font-bold block truncate ${isSelected ? 'text-[#07566A]' : 'text-slate-800'}`}>
-                      {cond.label}
-                    </span>
-                    <span className="text-[10px] text-slate-400 block truncate mt-0.5">
-                      {cond.desc}
-                    </span>
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="overflow-hidden min-w-0">
+                      <span className={`text-xs font-bold block truncate ${isSelected ? 'text-[#07566A]' : 'text-slate-800'}`}>
+                        {cond.label}
+                      </span>
+                      <span className="text-[10px] text-slate-400 block truncate mt-0.5">
+                        {cond.desc}
+                      </span>
+                    </div>
+
+                    {/* Single-select (radio-style) Toggle Switch Button */}
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={isSelected}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleToggleCondition(cond.key);
+                      }}
+                      className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${isSelected ? 'bg-[#00B96B]' : 'bg-slate-300'
+                        }`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${isSelected ? 'translate-x-5' : 'translate-x-0'
+                          }`}
+                      />
+                    </button>
                   </div>
 
-                  {/* Single-selection Toggle Switch Button */}
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={isSelected}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleToggleCondition(cond.value);
-                    }}
-                    className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${isSelected ? 'bg-[#00B96B]' : 'bg-slate-300'
-                      }`}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${isSelected ? 'translate-x-5' : 'translate-x-0'
+                  {isSelected && (
+                    <div className="mt-3 pt-3 border-t border-[#00B96B]/20" onClick={(e) => e.stopPropagation()}>
+                      <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                        Reason <span className="text-red-500">*</span>
+                      </label>
+                      <textarea
+                        value={conditionDrafts[cond.key]?.reason || ''}
+                        onChange={(e) => handleReasonChange(e.target.value)}
+                        placeholder={`Enter reason for ${cond.label}`}
+                        rows={2}
+                        className={`w-full px-3 py-2 bg-white border rounded-xl text-slate-800 text-xs focus:outline-none focus:ring-1 ${reasonErrors[cond.key]
+                          ? 'border-red-400 focus:ring-red-400'
+                          : 'border-slate-200 focus:border-brand-800 focus:ring-brand-800'
                         }`}
-                    />
-                  </button>
+                      />
+                      {reasonErrors[cond.key] && (
+                        <p className="mt-1 text-xs text-red-600 font-semibold">{reasonErrors[cond.key]}</p>
+                      )}
+
+                      {/* Mandatory On-Hold Deadline Date Picker (shown only when On Hold is enabled) */}
+                      {cond.key === 'onHold' && (
+                        <div className="mt-3 p-3 bg-amber-50/90 border border-amber-300 rounded-xl space-y-2">
+                          <div className="flex items-center space-x-2 text-amber-900">
+                            <Calendar size={15} className="text-amber-600 flex-shrink-0" />
+                            <label className="text-xs font-black uppercase tracking-wider">
+                              On-Hold Deadline Date <span className="text-red-500">*</span>
+                            </label>
+                          </div>
+                          <input
+                            type="date"
+                            value={conditionDrafts.onHold?.deadline || ''}
+                            min={toDateInputValue(new Date())}
+                            onChange={(e) => {
+                              handleDeadlineChange(e.target.value);
+                            }}
+                            className="w-full px-3 py-2 bg-white border border-amber-300 rounded-xl text-slate-800 text-xs focus:outline-none focus:ring-1 focus:ring-amber-500 font-medium"
+                          />
+                          {onHoldDeadlineError && (
+                            <p className="text-xs text-red-600 font-semibold">{onHoldDeadlineError}</p>
+                          )}
+                          <p className="text-[11px] text-amber-800">
+                            Mandatory: A warning stating <span className="font-semibold">&quot;Current item is on-hold until [Selected Deadline Date]&quot;</span> will display in the details section until this date is reached.
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               );
             })}
           </div>
 
-          {/* Mandatory On-Hold Deadline Date Picker (shown only when On-Hold (code 2) is selected) */}
-          {selectedCondition === 2 && (
-            <div className="p-3.5 bg-amber-50/90 border border-amber-300 rounded-xl space-y-2 animate-fade-in">
-              <div className="flex items-center space-x-2 text-amber-900">
-                <Calendar size={15} className="text-amber-600 flex-shrink-0" />
-                <label className="text-xs font-black uppercase tracking-wider">
-                  On-Hold Deadline Date <span className="text-red-500">*</span>
-                </label>
-              </div>
-              <input
-                type="date"
-                value={onHoldDeadlineInput}
-                min={toDateInputValue(new Date())}
-                onChange={(e) => {
-                  setOnHoldDeadlineInput(e.target.value);
-                  setOnHoldDeadlineError('');
-                }}
-                className="w-full px-3 py-2 bg-white border border-amber-300 rounded-xl text-slate-800 text-xs focus:outline-none focus:ring-1 focus:ring-amber-500 font-medium"
-              />
-              {onHoldDeadlineError && (
-                <p className="text-xs text-red-600 font-semibold">{onHoldDeadlineError}</p>
-              )}
-              <p className="text-[11px] text-amber-800">
-                Mandatory: A warning stating <span className="font-semibold">&quot;Current item is on-hold until [Selected Deadline Date]&quot;</span> will display in the details section until this date is reached.
-              </p>
-            </div>
-          )}
-
           {/* Footer Actions */}
           <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
             <span className="text-xs text-slate-500 font-medium">
-              CR Status will be:{' '}
-              <strong className="text-[#07566A]">
-                {getCrStatusLabel(selectedCondition)}
-              </strong>
+              {selectedConditionKey ? '1 condition selected' : 'No condition selected'}
             </span>
             <div className="flex items-center space-x-2">
               <button
@@ -2154,96 +2241,10 @@ const SourcingAuditTrails = () => {
                 className="flex items-center space-x-1.5 px-4 py-2 bg-gradient-to-r from-[#00D98B] to-[#00B96B] text-[#07566A] font-extrabold text-xs rounded-xl shadow-xs hover:shadow-sm disabled:opacity-50 transition-all cursor-pointer"
               >
                 <Check size={14} className={savingConditions ? 'animate-spin' : ''} />
-                <span>{savingConditions ? 'Saving...' : 'Save Condition'}</span>
+                <span>{savingConditions ? 'Saving...' : 'Save Conditions'}</span>
               </button>
             </div>
           </div>
-            </>
-          )}
-
-          {conditionsTab === 'dataProcess' && (
-            <div className="space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 pb-2 border-b border-slate-100">
-                <p className="text-xs text-slate-500">
-                  Toggle the Data Process stage for record <strong className="text-slate-800">{record?.idnumber}</strong>. Only one option can be enabled at a time; selecting a new option turns off the previous one.
-                </p>
-                <div className="flex items-center space-x-2 text-xs">
-                  <span className="text-[11px] text-slate-400">
-                    Selected:{' '}
-                    <strong className="text-[#07566A]">{selectedDataProcessLabel}</strong>
-                  </span>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[50vh] overflow-y-auto pr-1">
-                {DATA_PROCESS_LIST.map((dp) => {
-                  const isEnabled = dataProcess[dp.key] === true;
-                  return (
-                    <div
-                      key={dp.key}
-                      onClick={() => handleToggleDataProcess(dp.key)}
-                      className={`p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${isEnabled
-                        ? 'bg-[#EAF8F3] border-[#00B96B] shadow-2xs'
-                        : 'bg-slate-50/70 border-slate-200 hover:bg-slate-50 hover:border-slate-300'
-                        }`}
-                    >
-                      <div className="overflow-hidden min-w-0">
-                        <span className={`text-xs font-bold block truncate ${isEnabled ? 'text-[#07566A]' : 'text-slate-800'}`}>
-                          {dp.label}
-                        </span>
-                        <span className="text-[10px] text-slate-400 block truncate mt-0.5">
-                          {dp.desc}
-                        </span>
-                      </div>
-
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={isEnabled}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleToggleDataProcess(dp.key);
-                        }}
-                        className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${isEnabled ? 'bg-[#00B96B]' : 'bg-slate-300'
-                          }`}
-                      >
-                        <span
-                          aria-hidden="true"
-                          className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${isEnabled ? 'translate-x-5' : 'translate-x-0'
-                            }`}
-                        />
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Footer Actions */}
-              <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
-                <span className="text-xs text-slate-500 font-medium">
-                  {selectedDataProcessLabel} selected
-                </span>
-                <div className="flex items-center space-x-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsConditionsOpen(false)}
-                    className="px-4 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-bold rounded-xl transition-all"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleSaveDataProcess}
-                    disabled={savingDataProcess}
-                    className="flex items-center space-x-1.5 px-4 py-2 bg-gradient-to-r from-[#00D98B] to-[#00B96B] text-[#07566A] font-extrabold text-xs rounded-xl shadow-xs hover:shadow-sm disabled:opacity-50 transition-all cursor-pointer"
-                  >
-                    <Check size={14} className={savingDataProcess ? 'animate-spin' : ''} />
-                    <span>{savingDataProcess ? 'Saving...' : 'Save Data Process'}</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
         </div>
       </Modal>
 

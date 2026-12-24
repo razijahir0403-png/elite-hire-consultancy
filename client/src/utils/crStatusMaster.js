@@ -91,6 +91,26 @@ export const CR_STATUS_OPTIONS = [
   { value: 12, label: 'Urgent Request', key: 'urgentRequest', desc: 'High-priority sourcing request requiring immediate attention' },
 ];
 
+export const ANALYTICS_CONDITIONS = [
+  { key: 'authentication', label: 'Authentication', desc: 'Candidate authentication and identity verification completed' },
+  { key: 'affiliation', label: 'Affiliation', desc: 'Candidate affiliation or eligibility verified' },
+  { key: 'slaCancellation', label: 'SLA Cancellation', desc: 'Service level agreement cancellation requested or processed' },
+  { key: 'onHold', label: 'On Hold', desc: 'Pipeline action temporarily placed on hold with a deadline' },
+  { key: 'dataReceived', label: 'Data Received', desc: 'Required sourcing data has been received' },
+  { key: 'dataDispute', label: 'Data Dispute', desc: 'Dispute regarding received or pending data raised' },
+  { key: 'urgentRequest', label: 'Urgent Request', desc: 'High-priority request requiring immediate attention' },
+  { key: 'portalIssue', label: 'Portal Issue', desc: 'Portal or link issue blocking progress' },
+];
+
+export const ANALYTICS_CONDITION_KEYS = ANALYTICS_CONDITIONS.map((condition) => condition.key);
+
+export const ANALYTICS_CONDITION_LABELS = ANALYTICS_CONDITIONS.reduce((acc, condition) => {
+  acc[condition.key] = condition.label;
+  return acc;
+}, {});
+
+export const getAnalyticsConditionLabel = (key) => ANALYTICS_CONDITION_LABELS[key] || key;
+
 /**
  * Safely convert any status input (number, string, label, condition key) to numeric code (1-11)
  * Returns null if not mapped or invalid

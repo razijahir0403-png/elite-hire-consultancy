@@ -1,8 +1,14 @@
 import { RecruitmentStatus } from './statusMaster';
+import { ANALYTICS_CONDITION_LABELS } from './crStatusMaster';
 
 import { formatDateDDMMYYYY } from './dateFormatter';
 
 const statusLabel = (code) => RecruitmentStatus[Number(code)] ?? '';
+
+const getEnabledConditionName = (record) => {
+  const item = (record?.conditionChecklist || []).find((entry) => entry.enabled);
+  return item ? (ANALYTICS_CONDITION_LABELS[item.key] || item.key) : '-';
+};
 
 export const exportAnalyticsToExcel = async (records, filenamePrefix = 'analytics-export') => {
   const XLSX = await import('xlsx');
@@ -11,6 +17,7 @@ export const exportAnalyticsToExcel = async (records, filenamePrefix = 'analytic
     'Company Name': r.companyName || '',
     'Domain Vertical': r.domain || '',
     Location: r.location || '',
+    'Conditions Required': getEnabledConditionName(r),
     Email: r.email || '',
     'Resource Person': r.resourcePerson || '',
     'Mobile Number': r.contactNumber || '',

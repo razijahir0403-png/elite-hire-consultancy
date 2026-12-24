@@ -2,6 +2,16 @@ const mongoose = require('mongoose');
 const softDeletePlugin = require('./plugins/softDeletePlugin');
 const { RECRUITMENT_STATUS_MAX } = require('../utils/statusMaster');
 
+const conditionChecklistItemSchema = new mongoose.Schema(
+  {
+    key: { type: String, required: true },
+    enabled: { type: Boolean, default: false },
+    reason: { type: String, default: '', trim: true },
+    updatedAt: { type: Date, default: Date.now },
+  },
+  { _id: false }
+);
+
 const statusHistorySchema = new mongoose.Schema(
   {
     status: {
@@ -27,6 +37,10 @@ const statusHistorySchema = new mongoose.Schema(
     crStatus: {
       type: mongoose.Schema.Types.Mixed,
       default: null,
+    },
+    conditionChecklist: {
+      type: [conditionChecklistItemSchema],
+      default: [],
     },
   },
   { _id: true }
@@ -162,17 +176,6 @@ const requestInfoSchema = new mongoose.Schema(
       paymentCompleted: { type: Boolean, default: false },
       urgentRequest: { type: Boolean, default: false },
     },
-    // Data Process fields (independent of Conditions Required)
-    dataProcess: {
-      authentication: { type: Boolean, default: false },
-      affiliation: { type: Boolean, default: false },
-      slaCancellation: { type: Boolean, default: false },
-      onHold: { type: Boolean, default: false },
-      dataReceived: { type: Boolean, default: false },
-      dataDispute: { type: Boolean, default: false },
-      urgentRequest: { type: Boolean, default: false },
-      portalIssue: { type: Boolean, default: false },
-    },
     activeCondition: {
       type: String,
       trim: true,
@@ -181,6 +184,10 @@ const requestInfoSchema = new mongoose.Schema(
     onHoldDeadline: {
       type: Date,
       default: null,
+    },
+    conditionChecklist: {
+      type: [conditionChecklistItemSchema],
+      default: [],
     },
     remarks: {
       type: String,

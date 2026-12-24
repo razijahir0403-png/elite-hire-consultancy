@@ -71,11 +71,6 @@ const updateRemarks = asyncHandler(async (req, res) => {
   res.json(record);
 });
 
-const updateDataProcess = asyncHandler(async (req, res) => {
-  const record = await requestInfoService.updateDataProcess(req.params.id, req.body, req.user.name);
-  res.json(record);
-});
-
 const updateCrStatus = asyncHandler(async (req, res) => {
   const record = await requestInfoService.updateCrStatus(
     req.params.id,
@@ -121,7 +116,6 @@ module.exports = {
   uploadCompanyProfile,
   updateConditions,
   updateRemarks,
-  updateDataProcess,
   updateCrStatus,
   streamAnalyticsDocument,
   deleteAnalyticsDocumentHandler,

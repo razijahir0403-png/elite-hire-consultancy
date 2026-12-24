@@ -1,7 +1,8 @@
 const express = require('express');
 const router = express.Router();
 const { protect, adminOnly } = require('../middleware/authMiddleware');
-const { param } = require('express-validator');
+const { param, query } = require('express-validator');
+const { ANALYTICS_CONDITION_KEYS } = require('../utils/crStatusMaster');
 const {
   getAnalytics,
   getAnalyticsById,
@@ -16,7 +17,6 @@ const {
   uploadCompanyProfile,
   updateConditions,
   updateRemarks,
-  updateDataProcess,
   updateCrStatus,
   streamAnalyticsDocument,
   deleteAnalyticsDocument,
@@ -121,14 +121,6 @@ router.put(
   updateConditions
 );
 
-// Data Process toggle endpoint
-router.put(
-  '/:id/data-process',
-  requestInfoValidators.idParam,
-  validate,
-  updateDataProcess
-);
-
 router.put(
   '/:id/remarks',
   requestInfoValidators.idParam,
@@ -144,7 +136,16 @@ router.put(
 );
 
 router.route('/')
-  .get(requestInfoValidators.listQuery, validate, getAnalytics)
+  .get(
+    requestInfoValidators.listQuery,
+    query('condition')
+      .optional({ values: 'falsy' })
+      .trim()
+      .isIn(ANALYTICS_CONDITION_KEYS)
+      .withMessage('Invalid conditions filter'),
+    validate,
+    getAnalytics
+  )
   .post(requestInfoValidators.create, validate, createAnalytics);
 
 router.route('/:id')
