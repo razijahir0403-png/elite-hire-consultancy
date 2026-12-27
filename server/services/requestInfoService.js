@@ -204,7 +204,7 @@ const normalizeRequestRecord = (doc) => {
 
 const DEFAULT_EXCLUDED_CONDITION_KEYS = ['duplicate', 'dispatchingSource'];
 
-const buildConditionQuery = (condition = '') => {
+const buildConditionQuery = (condition = '', queue = '') => {
   const excludedCondition = {
     conditionChecklist: {
       $elemMatch: {
@@ -213,22 +213,27 @@ const buildConditionQuery = (condition = '') => {
       },
     },
   };
+  const isInProgressQueue = queue === 'In Progress';
 
   if (condition && ANALYTICS_CONDITION_KEYS.includes(condition)) {
     if (DEFAULT_EXCLUDED_CONDITION_KEYS.includes(condition)) {
       return { conditionChecklist: { $elemMatch: { key: condition, enabled: true } } };
     }
 
-    return {
-      conditionChecklist: { $elemMatch: { key: condition, enabled: true } },
-      $nor: [excludedCondition],
-    };
+    if (isInProgressQueue) {
+      return {
+        conditionChecklist: { $elemMatch: { key: condition, enabled: true } },
+        $nor: [excludedCondition],
+      };
+    }
+
+    return { conditionChecklist: { $elemMatch: { key: condition, enabled: true } } };
   }
 
-  return { $nor: [excludedCondition] };
+  return isInProgressQueue ? { $nor: [excludedCondition] } : {};
 };
 
-const buildListQuery = ({ search = '', status = '', domain = '', location = '', age = '', condition = '' }) => {
+const buildListQuery = ({ search = '', status = '', domain = '', location = '', age = '', condition = '', queue = '' }) => {
   const query = {};
 
   if (search) {
@@ -265,9 +270,9 @@ const buildListQuery = ({ search = '', status = '', domain = '', location = '', 
   }
 
   // Conditions Required filter: match records where the selected condition is currently enabled.
-  // Duplicate/Dispatching Source are excluded from default/other-condition views so they only
-  // appear when explicitly selected from the Conditions Required filter.
-  Object.assign(query, buildConditionQuery(condition));
+  // Duplicate/Dispatching Source are excluded only when the In-Progress Queue is active;
+  // selecting one of those conditions displays its matching records.
+  Object.assign(query, buildConditionQuery(condition, queue));
 
   return query;
 };
@@ -281,11 +286,12 @@ const getRequestInfos = async (queryParams) => {
     location = '',
     age = '',
     condition = '',
+    queue = '',
     sortBy = 'updatedOn',
     sortOrder = 'desc',
   } = queryParams;
 
-  const query = buildListQuery({ search, status, location, age, condition });
+  const query = buildListQuery({ search, status, location, age, condition, queue });
   const pageNum = parseInt(page, 10);
   const limitNum = parseInt(limit, 10);
   const skip = (pageNum - 1) * limitNum;
@@ -319,12 +325,11 @@ const ANALYTICS_QUEUE_MAP = {
 
 const getAnalyticsQueueCounts = async () => {
   const counts = {};
-  const defaultConditionQuery = buildConditionQuery('');
 
   for (const [queue, statusCodes] of Object.entries(ANALYTICS_QUEUE_MAP)) {
     counts[queue] = await RequestInfo.countDocuments({
       status: { $in: statusCodes },
-      ...defaultConditionQuery,
+      ...buildConditionQuery('', queue),
     });
   }
   return counts;

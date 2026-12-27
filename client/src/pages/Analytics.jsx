@@ -169,6 +169,7 @@ const Analytics = () => {
       age: ageFilter === 'All' ? '' : ageFilter,
       location: locationFilter,
       condition: conditionFilter,
+      queue: queueFilter || '',
       sortBy,
       sortOrder,
     };
