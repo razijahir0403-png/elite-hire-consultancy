@@ -41,9 +41,10 @@ export const RECRUITMENT_STATUS = {
   UPDATE_COMPLETED: 31,
   SENT_MESSAGE: 32,
   DISPATCH_FAILURE: 33,
+  MESSAGE_DISPATCH_REQUIRED: 34,
 };
 
-export const RECRUITMENT_STATUS_MAX = 33;
+export const RECRUITMENT_STATUS_MAX = 34;
 
 // ============================================================
 // RECEIVED INFO WORKFLOW STATUS - INTEGER MAPPING (1-based)
@@ -141,8 +142,9 @@ export const RecruitmentStatus = {
   29: 'Urgent Note',
   30: 'New Info',
   31: 'Update Completed',
-  32: 'Sent Message',
+  32: 'Confirm Message Sent',
   33: 'Dispatch Failure',
+  34: 'Message Dispatch Required',
 };
 
 /** Tailwind badge classes per status type */
@@ -179,8 +181,9 @@ export const StatusColors = {
     28: 'bg-[#FEF3C7] text-[#92400E] border-[#FCD34D]/50', // Attention Required
     29: 'bg-[#FFF1F2] text-[#BE123C] border-[#FB7185]/40', // Urgent Note
     30: 'bg-[#F0F9FF] text-[#0369A1] border-[#38BDF8]/40', // New Info
-    32: 'bg-[#F0F9FF] text-[#0284C7] border-[#38BDF8]/40', // Sent Message
+    32: 'bg-[#F0F9FF] text-[#0284C7] border-[#38BDF8]/40', // Confirm Message Sent
     33: 'bg-[#FEF2F2] text-[#B91C1C] border-[#FCA5A5]', // Dispatch Failure
+    34: 'bg-[#F0F9FF] text-[#0284C7] border-[#38BDF8]/40', // Message Dispatch Required
   },
   approval: {
     0: 'bg-[#FFFBEB] text-[#B45309] border-[#FBBF24]/40', // Pending

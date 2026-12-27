@@ -202,6 +202,32 @@ const normalizeRequestRecord = (doc) => {
   return obj;
 };
 
+const DEFAULT_EXCLUDED_CONDITION_KEYS = ['duplicate', 'dispatchingSource'];
+
+const buildConditionQuery = (condition = '') => {
+  const excludedCondition = {
+    conditionChecklist: {
+      $elemMatch: {
+        key: { $in: DEFAULT_EXCLUDED_CONDITION_KEYS },
+        enabled: true,
+      },
+    },
+  };
+
+  if (condition && ANALYTICS_CONDITION_KEYS.includes(condition)) {
+    if (DEFAULT_EXCLUDED_CONDITION_KEYS.includes(condition)) {
+      return { conditionChecklist: { $elemMatch: { key: condition, enabled: true } } };
+    }
+
+    return {
+      conditionChecklist: { $elemMatch: { key: condition, enabled: true } },
+      $nor: [excludedCondition],
+    };
+  }
+
+  return { $nor: [excludedCondition] };
+};
+
 const buildListQuery = ({ search = '', status = '', domain = '', location = '', age = '', condition = '' }) => {
   const query = {};
 
@@ -238,10 +264,10 @@ const buildListQuery = ({ search = '', status = '', domain = '', location = '', 
     }
   }
 
-  // Conditions Required filter: match records where the selected condition is currently enabled
-  if (condition && ANALYTICS_CONDITION_KEYS.includes(condition)) {
-    query.conditionChecklist = { $elemMatch: { key: condition, enabled: true } };
-  }
+  // Conditions Required filter: match records where the selected condition is currently enabled.
+  // Duplicate/Dispatching Source are excluded from default/other-condition views so they only
+  // appear when explicitly selected from the Conditions Required filter.
+  Object.assign(query, buildConditionQuery(condition));
 
   return query;
 };
@@ -283,7 +309,7 @@ const getRequestInfos = async (queryParams) => {
 
 const ANALYTICS_QUEUE_MAP = {
   Novation: [30, 1],
-  'In Progress': [0, 2, 3, 5, 6, 7, 8, 12, 14, 16, 19, 20, 21, 26, 29, 32, 33],
+  'In Progress': [0, 2, 3, 5, 6, 7, 8, 12, 14, 16, 19, 20, 21, 26, 29, 32, 33, 34],
   Cancellation: [15, 18],
   'Need Help': [22],
   Documentation: [25],
@@ -293,8 +319,13 @@ const ANALYTICS_QUEUE_MAP = {
 
 const getAnalyticsQueueCounts = async () => {
   const counts = {};
+  const defaultConditionQuery = buildConditionQuery('');
+
   for (const [queue, statusCodes] of Object.entries(ANALYTICS_QUEUE_MAP)) {
-    counts[queue] = await RequestInfo.countDocuments({ status: { $in: statusCodes } });
+    counts[queue] = await RequestInfo.countDocuments({
+      status: { $in: statusCodes },
+      ...defaultConditionQuery,
+    });
   }
   return counts;
 };

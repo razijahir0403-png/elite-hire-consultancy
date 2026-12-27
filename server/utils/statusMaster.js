@@ -62,9 +62,10 @@ const RECRUITMENT_STATUS = {
   UPDATE_COMPLETED: 31,
   SENT_MESSAGE: 32,
   DISPATCH_FAILURE: 33,
+  MESSAGE_DISPATCH_REQUIRED: 34,
 };
 
-const RECRUITMENT_STATUS_MAX = 33;
+const RECRUITMENT_STATUS_MAX = 34;
 
 const RECEIVED_INFO_STATUS = {
   NEW_INFO: 1,
@@ -165,14 +166,17 @@ const RecruitmentStatusLabel = {
   29: 'Urgent Note',
   30: 'New Info',
   31: 'Update Completed',
-  32: 'Sent Message',
+  32: 'Confirm Message Sent',
   33: 'Dispatch Failure',
+  34: 'Message Dispatch Required',
 };
 
 const RECRUITMENT_TEXT_TO_CODE = Object.entries(RecruitmentStatusLabel).reduce((acc, [code, label]) => {
   acc[label] = Number(code);
   return acc;
 }, {});
+
+RECRUITMENT_TEXT_TO_CODE['Sent Message'] = 32;
 
 const RECEIVED_INFO_TEXT_TO_CODE = Object.entries(ReceivedInfoStatusLabel).reduce((acc, [code, label]) => {
   acc[label] = Number(code);

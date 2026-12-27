@@ -2095,7 +2095,7 @@ const SourcingAuditTrails = () => {
         </div>
       </Modal>
 
-      {/* 5. CONDITIONS REQUIRED MODAL (EIGHT CONDITIONS WITH INDIVIDUAL REASONS) */}
+      {/* 5. CONDITIONS REQUIRED MODAL (TEN CONDITIONS WITH INDIVIDUAL REASONS) */}
       <Modal
         isOpen={isConditionsOpen}
         onClose={() => setIsConditionsOpen(false)}
@@ -2111,7 +2111,7 @@ const SourcingAuditTrails = () => {
               <span className="text-[11px] text-slate-400">
                 Enabled:{' '}
                 <strong className="text-[#00B96B]">
-                  {selectedConditionKey ? 1 : 0}
+                  {selectedConditionLabel || 'None'}
                 </strong>
               </span>
               {selectedConditionKey && (
@@ -2224,7 +2224,7 @@ const SourcingAuditTrails = () => {
           {/* Footer Actions */}
           <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
             <span className="text-xs text-slate-500 font-medium">
-              {selectedConditionKey ? '1 condition selected' : 'No condition selected'}
+              {selectedConditionLabel || 'No condition selected'}
             </span>
             <div className="flex items-center space-x-2">
               <button

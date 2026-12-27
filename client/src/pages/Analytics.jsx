@@ -44,7 +44,7 @@ const ANALYTICS_STATUS_OPTIONS = recruitmentFilterOptions.filter(
 );
 const ANALYTICS_QUEUE_MAP = {
   Novation: [30, 1],
-  'In Progress': [0, 6, 7, 8, 14, 16, 19, 21, 26, 29, 32, 33],
+  'In Progress': [0, 6, 7, 8, 14, 16, 19, 21, 26, 29, 32, 33, 34],
   Cancellation: [15, 18],
   'Need Help': [22],
   Documentation: [25],

@@ -99,6 +99,8 @@ const ANALYTICS_CONDITIONS = [
   { key: 'dataDispute', label: 'Data Dispute', desc: 'Dispute regarding received or pending data raised' },
   { key: 'urgentRequest', label: 'Urgent Request', desc: 'High-priority request requiring immediate attention' },
   { key: 'portalIssue', label: 'Portal Issue', desc: 'Portal or link issue blocking progress' },
+  { key: 'duplicate', label: 'Duplicate', desc: 'Duplicate candidate or sourcing record detected' },
+  { key: 'dispatchingSource', label: 'Dispatching Source', desc: 'Record is being dispatched to a new sourcing source' },
 ];
 
 const ANALYTICS_CONDITION_KEYS = ANALYTICS_CONDITIONS.map((condition) => condition.key);
