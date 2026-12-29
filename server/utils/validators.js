@@ -131,6 +131,14 @@ const requestInfoValidators = {
       }),
     body('remarks').optional().trim(),
   ],
+  messageDispatch: [
+    param('id').isMongoId().withMessage('Valid record id is required'),
+    body('senderName').trim().notEmpty().withMessage('Sender name is required'),
+    body('templateName').trim().notEmpty().withMessage('Template is required'),
+    body('messageContent')
+      .custom((value) => String(value ?? '').trim().length > 0)
+      .withMessage('Message content is required'),
+  ],
   idParam: [param('id').isMongoId().withMessage('Valid record id is required')],
   listQuery: [
     query('page').optional().isInt({ min: 1 }).withMessage('Page must be a positive integer'),

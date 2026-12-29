@@ -15,6 +15,7 @@ module.exports = {
   updateConditions: requestInfoController.updateConditions,
   updateRemarks: requestInfoController.updateRemarks,
   updateCrStatus: requestInfoController.updateCrStatus,
+  addMessageDispatch: requestInfoController.addMessageDispatch,
   streamAnalyticsDocument: requestInfoController.streamAnalyticsDocument,
   deleteAnalyticsDocument: requestInfoController.deleteAnalyticsDocumentHandler,
   deleteStatusHistory: requestInfoController.deleteStatusHistory,

@@ -34,7 +34,7 @@ import { isValidEmail, normalizeEmail } from '../utils/email';
 import {
   recruitmentFilterOptions, RECRUITMENT_STATUS
 } from '../utils/statusMaster';
-import { ANALYTICS_CONDITIONS, ANALYTICS_CONDITION_LABELS } from '../utils/crStatusMaster';
+import { ANALYTICS_CONDITIONS, getEnabledConditionLabels } from '../utils/crStatusMaster';
 import StatusBadge from '../components/StatusBadge';
 import SearchableDropdown from '../components/SearchableDropdown';
 import { formatDateDDMMYYYY, formatDateTimeDDMMYYYY } from '../utils/dateFormatter';
@@ -56,11 +56,6 @@ const CONDITIONS_REQUIRED_FILTER_OPTIONS = [
   { value: '', label: 'All Conditions' },
   ...ANALYTICS_CONDITIONS.map((condition) => ({ value: condition.key, label: condition.label })),
 ];
-
-const getEnabledConditionName = (record) => {
-  const item = (record?.conditionChecklist || []).find((entry) => entry.enabled);
-  return item ? (ANALYTICS_CONDITION_LABELS[item.key] || item.key) : '-';
-};
 
 const QUEUE_ICONS = {
   Novation: RefreshCw,
@@ -681,7 +676,7 @@ const Analytics = () => {
               <tbody className="divide-y divide-slate-100 bg-white text-xs">
                 {records.map((r) => {
                   const urgent = r?.crStatusCode === 12 || r?.crStatus === 'Urgent Request' || r?.activeCondition === 'Urgent Request' || r?.conditionsRequired?.urgentRequest === true || r?.conditionChecklist?.some((condition) => condition.key === 'urgentRequest' && condition.enabled);
-                  const conditionName = getEnabledConditionName(r);
+                  const conditionLabels = getEnabledConditionLabels(r);
                   return (
                   <tr key={r._id} className={`transition-colors border-l-4 ${urgent ? 'bg-red-50 border-l-red-500 hover:bg-red-100/70' : r.ageInDays >= 25 ? 'warning-row border-l-transparent' : 'border-l-transparent hover:bg-[#D9FFF0]/25'}`}>
                     <td className={`px-6 py-4 font-extrabold text-brand-800 whitespace-nowrap min-w-[130px] ${urgent ? 'bg-red-50' : ''}`}>
@@ -694,7 +689,7 @@ const Analytics = () => {
                     <td className={`px-6 py-4 text-slate-700 font-medium whitespace-nowrap min-w-[160px] ${urgent ? 'bg-red-50' : ''}`}>{r.companyName || '—'}</td>
                     <td className={`px-6 py-4 text-slate-600 whitespace-nowrap min-w-[130px] ${urgent ? 'bg-red-50' : ''}`}>{r.location}</td>
                     <td className={`px-6 py-4 ${urgent ? 'bg-red-50' : ''}`}>
-                      <div className="max-w-[220px] truncate text-slate-700 font-medium" title={conditionName}>{conditionName}</div>
+                      <div className="max-w-[320px] break-words text-slate-700 font-medium" title={conditionLabels}>{conditionLabels}</div>
                     </td>
                     <td className={`px-6 py-4 text-slate-600 whitespace-nowrap min-w-[180px] ${urgent ? 'bg-red-50' : ''}`}>
                       <div className="font-semibold text-slate-800">{r.resourcePerson || '—'}</div>

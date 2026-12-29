@@ -18,6 +18,7 @@ const {
   updateConditions,
   updateRemarks,
   updateCrStatus,
+  addMessageDispatch,
   streamAnalyticsDocument,
   deleteAnalyticsDocument,
   deleteStatusHistory,
@@ -133,6 +134,14 @@ router.put(
   requestInfoValidators.updateCrStatus,
   validate,
   updateCrStatus
+);
+
+router.post(
+  '/:id/message-dispatch',
+  requestInfoValidators.idParam,
+  requestInfoValidators.messageDispatch,
+  validate,
+  addMessageDispatch
 );
 
 router.route('/')

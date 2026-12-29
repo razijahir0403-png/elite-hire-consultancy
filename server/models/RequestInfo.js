@@ -42,6 +42,22 @@ const statusHistorySchema = new mongoose.Schema(
       type: [conditionChecklistItemSchema],
       default: [],
     },
+    senderName: {
+      type: String,
+      default: '',
+    },
+    templateName: {
+      type: String,
+      default: '',
+    },
+    messageContent: {
+      type: String,
+      default: '',
+    },
+    requestId: {
+      type: mongoose.Schema.Types.ObjectId,
+      default: null,
+    },
   },
   { _id: true }
 );

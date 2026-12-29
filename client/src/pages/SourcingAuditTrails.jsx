@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { toast } from 'react-toastify';
 import {
@@ -32,7 +32,7 @@ import {
   AlertTriangle,
   X,
   Trash2,
-  Link2
+  Send
 } from 'lucide-react';
 import api from '../api';
 import { useAuth } from '../hooks/useAuth';
@@ -41,8 +41,9 @@ import EmbeddedDocPreview from '../components/EmbeddedDocPreview';
 import Spinner from '../components/Spinner';
 import StatusBadge from '../components/StatusBadge';
 import SearchableDropdown from '../components/SearchableDropdown';
-import { recruitmentFilterOptions, getStatusLabel, isWorkflowStatusHistory } from '../utils/statusMaster';
+import { recruitmentFilterOptions, getStatusLabel, isWorkflowStatusHistory, RECRUITMENT_STATUS } from '../utils/statusMaster';
 import { ANALYTICS_CONDITIONS, getCrStatusLabel } from '../utils/crStatusMaster';
+import { MESSAGE_DISPATCH_TEMPLATES, getMessageDispatchContent, getMessageDispatchTemplateLabel } from '../utils/messageDispatchTemplates';
 import { formatDateDDMMYYYY, formatDateTimeDDMMYYYY, formatDeadlineDate } from '../utils/dateFormatter';
 import {
   viewAnalyticsDocument,
@@ -109,6 +110,12 @@ const SourcingAuditTrails = () => {
   const [portalLinkSetting, setPortalLinkSetting] = useState({ name: 'Portal Link', status: 1 });
   const [portalLinkForm, setPortalLinkForm] = useState({ name: 'Portal Link', status: 1 });
   const [savingPortalLink, setSavingPortalLink] = useState(false);
+  const [portalLinkModalTab, setPortalLinkModalTab] = useState('messageDispatch');
+  const [messageDispatchForm, setMessageDispatchForm] = useState({ senderName: '', templateKey: '', message: '' });
+  const [hasLoadedMessage, setHasLoadedMessage] = useState(false);
+  const [savingMessageDispatch, setSavingMessageDispatch] = useState(false);
+  const messageDispatchSubmitRef = useRef(false);
+  const messageDispatchSavedRef = useRef(false);
   const [isConditionsOpen, setIsConditionsOpen] = useState(false);
   const [isRemarksOpen, setIsRemarksOpen] = useState(false);
   // History Delete Confirmation State (Admin only)
@@ -138,8 +145,8 @@ const SourcingAuditTrails = () => {
   const [companyProfileError, setCompanyProfileError] = useState('');
   const [uploadingCompanyProfile, setUploadingCompanyProfile] = useState(false);
 
-  // Conditions Required single-selection state (zero or one enabled)
-  const [selectedConditionKey, setSelectedConditionKey] = useState(null);
+  // Conditions Required multi-selection state (any number of conditions enabled)
+  const [enabledConditionKeys, setEnabledConditionKeys] = useState([]);
   const [conditionDrafts, setConditionDrafts] = useState({}); // key -> { reason, deadline }
   const [reasonErrors, setReasonErrors] = useState({});
   const [onHoldDeadlineError, setOnHoldDeadlineError] = useState('');
@@ -148,11 +155,12 @@ const SourcingAuditTrails = () => {
   const conditionChecklist = useMemo(() => getConditionChecklist(record?.conditionChecklist), [record?.conditionChecklist]);
   const enabledConditions = useMemo(() => conditionChecklist.filter((entry) => entry.enabled), [conditionChecklist]);
   const enabledConditionCount = enabledConditions.length;
-  const enabledConditionName = enabledConditions[0]?.label || '';
-
-  const selectedConditionLabel = selectedConditionKey
-    ? ANALYTICS_CONDITIONS.find((condition) => condition.key === selectedConditionKey)?.label || ''
-    : '';
+  const enabledConditionNames = enabledConditions.map((entry) => entry.label);
+  const enabledConditionName = enabledConditionNames.join(', ');
+  const selectedConditionLabel = enabledConditionKeys
+    .map((key) => ANALYTICS_CONDITIONS.find((condition) => condition.key === key)?.label)
+    .filter(Boolean)
+    .join(', ');
 
   // Remarks state: read-only by default when existing remarks present
   const [remarks, setRemarks] = useState('');
@@ -291,7 +299,7 @@ const SourcingAuditTrails = () => {
   const filteredHistory = useMemo(() => {
     let result = Array.isArray(historyList)
       ? historyList.filter(
-        (item) => isWorkflowStatusHistory(item) || item?.eventType === 'cr_status_update' || item?.eventType === 'conditions_update'
+        (item) => isWorkflowStatusHistory(item) || item?.eventType === 'cr_status_update' || item?.eventType === 'conditions_update' || item?.eventType === 'message_dispatch_updated'
       )
       : [];
 
@@ -490,12 +498,12 @@ const SourcingAuditTrails = () => {
   const handleOpenConditionsModal = () => {
     const saved = Array.isArray(record?.conditionChecklist) ? record.conditionChecklist : [];
     const drafts = {};
-    let firstEnabledKey = null;
+    const enabledKeys = [];
 
     saved.forEach((item) => {
       if (!item || !item.key) return;
       if (item.enabled) {
-        if (!firstEnabledKey) firstEnabledKey = item.key;
+        enabledKeys.push(item.key);
         drafts[item.key] = {
           reason: item.reason || '',
           deadline: item.key === 'onHold' ? toDateInputValue(record?.onHoldDeadline) : '',
@@ -506,20 +514,25 @@ const SourcingAuditTrails = () => {
       }
     });
 
-    if (firstEnabledKey === 'onHold' && record?.onHoldDeadline) {
+    if (enabledKeys.includes('onHold') && record?.onHoldDeadline) {
       drafts.onHold = { ...(drafts.onHold || { reason: '' }), deadline: toDateInputValue(record.onHoldDeadline) };
     }
 
     setConditionDrafts(drafts);
-    setSelectedConditionKey(firstEnabledKey);
+    setEnabledConditionKeys(enabledKeys);
     setReasonErrors({});
     setOnHoldDeadlineError('');
     setIsConditionsOpen(true);
   };
 
-  // Open Portal Link settings modal with the current saved values
+  // Open Portal Link / Message Dispatch modal with the current saved values
   const handleOpenPortalLink = () => {
     setPortalLinkForm({ name: portalLinkSetting.name, status: portalLinkSetting.status });
+    setMessageDispatchForm({ senderName: '', templateKey: '', message: '' });
+    setHasLoadedMessage(false);
+    setPortalLinkModalTab('messageDispatch');
+    messageDispatchSubmitRef.current = false;
+    messageDispatchSavedRef.current = false;
     setIsPortalLinkOpen(true);
   };
 
@@ -543,6 +556,115 @@ const SourcingAuditTrails = () => {
     }
   };
 
+  // Load the selected template into the message textarea (does not save)
+  const handleLoadMessageTemplate = () => {
+    if (!messageDispatchForm.templateKey) {
+      toast.error('Please select a template first.');
+      return;
+    }
+    if (!messageDispatchForm.senderName.trim()) {
+      toast.error('Please enter the sender name first.');
+      return;
+    }
+
+    const content = getMessageDispatchContent(
+      messageDispatchForm.templateKey,
+      messageDispatchForm.senderName.trim(),
+      record?.idnumber || record?._id || ''
+    );
+
+    setMessageDispatchForm((prev) => ({ ...prev, message: content }));
+    setHasLoadedMessage(true);
+  };
+
+  // Clear only the message, keeping the sender name and template unchanged
+  const handleClearMessage = () => {
+    setMessageDispatchForm((prev) => ({ ...prev, message: '' }));
+    setHasLoadedMessage(false);
+  };
+
+  // Save the edited message as a new Table History entry, then update the workflow status
+  const handleMarkMessageDispatchDone = async () => {
+    if (savingMessageDispatch || messageDispatchSubmitRef.current) return;
+
+    if (!messageDispatchForm.senderName.trim()) {
+      toast.error('Sender name is required.');
+      return;
+    }
+    if (!messageDispatchForm.templateKey) {
+      toast.error('Please select a template.');
+      return;
+    }
+    if (!messageDispatchForm.message.trim()) {
+      toast.error('Message content is required.');
+      return;
+    }
+
+    messageDispatchSubmitRef.current = true;
+    setSavingMessageDispatch(true);
+    try {
+      // 1. Save the message dispatch history entry first
+      if (!messageDispatchSavedRef.current) {
+        const { data } = await api.post(`/analytics/${id}/message-dispatch`, {
+          senderName: messageDispatchForm.senderName.trim(),
+          templateName: getMessageDispatchTemplateLabel(messageDispatchForm.templateKey),
+          messageContent: messageDispatchForm.message,
+        });
+
+        messageDispatchSavedRef.current = true;
+        setRecord(data);
+        if (Array.isArray(data?.statusHistory)) {
+          setHistoryList(data.statusHistory);
+        } else {
+          await fetchData(true);
+        }
+      }
+
+      // 2. Only after the message dispatch is saved, update the workflow status
+      const { data: updatedRecord } = await api.put(`/analytics/update-status/${id}`, {
+        status: RECRUITMENT_STATUS.MESSAGE_DISPATCH_REQUIRED,
+        description: 'Message dispatch saved. Workflow status updated to Message Dispatch Required.',
+      });
+
+      setRecord(updatedRecord);
+      if (Array.isArray(updatedRecord?.statusHistory)) {
+        setHistoryList(updatedRecord.statusHistory);
+      } else {
+        await fetchData(true);
+      }
+      setPage(1);
+
+      // Refresh the Analytics Info table / audit trail listeners
+      window.dispatchEvent(new CustomEvent('audit-trail-updated', { detail: updatedRecord }));
+
+      toast.success('Message dispatch saved and workflow status updated to Message Dispatch Required.');
+      setIsPortalLinkOpen(false);
+      setMessageDispatchForm({ senderName: '', templateKey: '', message: '' });
+      setHasLoadedMessage(false);
+      setPortalLinkModalTab('messageDispatch');
+      messageDispatchSavedRef.current = false;
+    } catch (error) {
+      console.error('Message dispatch / status update error:', error);
+      if (messageDispatchSavedRef.current) {
+        toast.error(
+          `Message dispatch saved, but failed to update the workflow status. ${error.response?.data?.message || ''}`.trim()
+        );
+      } else {
+        toast.error(error.response?.data?.message || 'Failed to save message dispatch.');
+      }
+    } finally {
+      messageDispatchSubmitRef.current = false;
+      setSavingMessageDispatch(false);
+    }
+  };
+
+  const canMarkMessageDispatchDone =
+    messageDispatchForm.senderName.trim() &&
+    Boolean(messageDispatchForm.templateKey) &&
+    hasLoadedMessage &&
+    messageDispatchForm.message.trim() &&
+    !savingMessageDispatch;
+
   // Update the draft (reason/deadline) for a condition without affecting the selection
   const updateConditionDraft = (key, patch) => {
     setConditionDrafts((prev) => ({
@@ -551,97 +673,90 @@ const SourcingAuditTrails = () => {
     }));
   };
 
-  // Single-select (radio-style) toggle: enabling a condition turns off the previous one;
-  // turning the selected condition off clears all selections.
+  // Multi-select toggle: enabling a condition adds it without affecting the others;
+  // disabling it removes only that condition.
   const handleToggleCondition = (key) => {
-    if (selectedConditionKey === key) {
-      setSelectedConditionKey(null);
-      setConditionDrafts((prev) => {
-        const next = { ...prev };
-        delete next[key];
-        return next;
-      });
+    if (enabledConditionKeys.includes(key)) {
+      setEnabledConditionKeys((prev) => prev.filter((enabledKey) => enabledKey !== key));
       setReasonErrors((prev) => {
         if (!prev[key]) return prev;
         const next = { ...prev };
         delete next[key];
         return next;
       });
-      setOnHoldDeadlineError('');
+      if (key === 'onHold') setOnHoldDeadlineError('');
       return;
     }
 
-    // Switching preserves the previous condition's unsaved draft so it can be restored
-    setSelectedConditionKey(key);
+    setEnabledConditionKeys((prev) => (prev.includes(key) ? prev : [...prev, key]));
     setReasonErrors((prev) => {
       if (!prev[key]) return prev;
       const next = { ...prev };
       delete next[key];
       return next;
     });
-    setOnHoldDeadlineError('');
+    if (key === 'onHold') setOnHoldDeadlineError('');
   };
 
-  const handleReasonChange = (value) => {
-    if (!selectedConditionKey) return;
-    updateConditionDraft(selectedConditionKey, { reason: value });
+  const handleReasonChange = (key, value) => {
+    updateConditionDraft(key, { reason: value });
     setReasonErrors((prev) => {
-      if (!prev[selectedConditionKey]) return prev;
+      if (!prev[key]) return prev;
       const next = { ...prev };
-      delete next[selectedConditionKey];
+      delete next[key];
       return next;
     });
   };
 
   const handleDeadlineChange = (value) => {
-    if (selectedConditionKey !== 'onHold') return;
     updateConditionDraft('onHold', { deadline: value });
     setOnHoldDeadlineError('');
   };
 
-  // Reset the selection, drafts and validation errors
+  // Reset the selections, drafts and validation errors
   const handleClearAllConditions = () => {
-    setSelectedConditionKey(null);
+    setEnabledConditionKeys([]);
     setConditionDrafts({});
     setReasonErrors({});
     setOnHoldDeadlineError('');
   };
 
-  // Save Conditions Required (single selection with mandatory reason and On Hold deadline)
+  // Save Conditions Required (multiple selection, one reason per enabled condition)
   const handleSaveConditions = async () => {
     const errors = {};
 
-    if (selectedConditionKey) {
-      const draft = conditionDrafts[selectedConditionKey] || { reason: '', deadline: '' };
+    enabledConditionKeys.forEach((key) => {
+      const draft = conditionDrafts[key] || { reason: '', deadline: '' };
       if (!draft.reason.trim()) {
-        errors[selectedConditionKey] = 'Reason is mandatory.';
+        errors[key] = 'Reason is mandatory.';
       }
-      if (selectedConditionKey === 'onHold' && !draft.deadline) {
-        errors.onHold = 'Deadline date is mandatory when On Hold is enabled.';
-      }
+    });
+
+    if (enabledConditionKeys.includes('onHold') && !conditionDrafts.onHold?.deadline) {
+      errors.onHold = 'Deadline date is mandatory when On Hold is enabled.';
     }
 
     if (Object.keys(errors).length > 0) {
       setReasonErrors(errors);
       setOnHoldDeadlineError(errors.onHold || '');
-      toast.error('Please provide a reason for the selected condition and a deadline date for On Hold.');
+      toast.error('Please provide a reason for every selected condition and a deadline date for On Hold.');
       return;
     }
 
     setSavingConditions(true);
     try {
       const checklist = ANALYTICS_CONDITIONS.map((condition) => {
-        const isSelected = condition.key === selectedConditionKey;
+        const isEnabled = enabledConditionKeys.includes(condition.key);
         return {
           key: condition.key,
-          enabled: isSelected,
-          reason: isSelected ? (conditionDrafts[selectedConditionKey]?.reason || '').trim() : '',
+          enabled: isEnabled,
+          reason: isEnabled ? (conditionDrafts[condition.key]?.reason || '').trim() : '',
         };
       });
 
       const { data } = await api.put(`/analytics/${id}/conditions`, {
         conditionChecklist: checklist,
-        onHoldDeadline: selectedConditionKey === 'onHold' ? (conditionDrafts.onHold?.deadline || null) : null,
+        onHoldDeadline: enabledConditionKeys.includes('onHold') ? (conditionDrafts.onHold?.deadline || null) : null,
       });
 
       setRecord(data);
@@ -654,9 +769,13 @@ const SourcingAuditTrails = () => {
       }
       setPage(1);
 
+      const savedConditionLabels = enabledConditionKeys
+        .map((key) => ANALYTICS_CONDITIONS.find((condition) => condition.key === key)?.label)
+        .filter(Boolean);
+
       toast.success(
-        selectedConditionLabel
-          ? `Condition saved: ${selectedConditionLabel}.`
+        savedConditionLabels.length > 0
+          ? `Conditions saved: ${savedConditionLabels.join(', ')}.`
           : 'Conditions Required cleared.'
       );
       setIsConditionsOpen(false);
@@ -1017,9 +1136,9 @@ const SourcingAuditTrails = () => {
               setRequestLetterError('');
               setIsRequestLetterOpen(true);
             }}
-            className="flex flex-col items-center justify-center p-3.5 rounded-xl border border-slate-200 hover:border-[#00B96B] bg-slate-50/70 hover:bg-[#D5F5E7]/40 text-[#07566A] transition-all group shadow-2xs hover:shadow-xs active:scale-[0.98] cursor-pointer"
+            className="flex flex-col items-center justify-start p-3.5 rounded-xl border border-slate-200 hover:border-[#00B96B] bg-slate-50/70 hover:bg-[#D5F5E7]/40 text-[#07566A] transition-all group shadow-2xs hover:shadow-xs active:scale-[0.98] cursor-pointer"
           >
-            <div className="w-9 h-9 rounded-xl bg-white border border-slate-200 group-hover:border-[#00B96B]/50 flex items-center justify-center text-[#07566A] group-hover:text-[#00B96B] mb-2 shadow-2xs transition-colors">
+            <div className="w-9 h-9 shrink-0 rounded-xl bg-white border border-slate-200 group-hover:border-[#00B96B]/50 flex items-center justify-center text-[#07566A] group-hover:text-[#00B96B] mb-2 shadow-2xs transition-colors">
               <FileText size={18} />
             </div>
             <span className="text-xs font-bold text-center">Request Letter</span>
@@ -1036,9 +1155,9 @@ const SourcingAuditTrails = () => {
               setUrlLetterError('');
               setIsUrlLetterOpen(true);
             }}
-            className="flex flex-col items-center justify-center p-3.5 rounded-xl border border-slate-200 hover:border-[#00B96B] bg-slate-50/70 hover:bg-[#D5F5E7]/40 text-[#07566A] transition-all group shadow-2xs hover:shadow-xs active:scale-[0.98] cursor-pointer"
+            className="flex flex-col items-center justify-start p-3.5 rounded-xl border border-slate-200 hover:border-[#00B96B] bg-slate-50/70 hover:bg-[#D5F5E7]/40 text-[#07566A] transition-all group shadow-2xs hover:shadow-xs active:scale-[0.98] cursor-pointer"
           >
-            <div className="w-9 h-9 rounded-xl bg-white border border-slate-200 group-hover:border-[#00B96B]/50 flex items-center justify-center text-[#07566A] group-hover:text-[#00B96B] mb-2 shadow-2xs transition-colors">
+            <div className="w-9 h-9 shrink-0 rounded-xl bg-white border border-slate-200 group-hover:border-[#00B96B]/50 flex items-center justify-center text-[#07566A] group-hover:text-[#00B96B] mb-2 shadow-2xs transition-colors">
               <FileCode size={18} />
             </div>
             <span className="text-xs font-bold text-center">URL Letter</span>
@@ -1055,9 +1174,9 @@ const SourcingAuditTrails = () => {
               setCompanyProfileError('');
               setIsCompanyProfileOpen(true);
             }}
-            className="flex flex-col items-center justify-center p-3.5 rounded-xl border border-slate-200 hover:border-[#00B96B] bg-slate-50/70 hover:bg-[#D5F5E7]/40 text-[#07566A] transition-all group shadow-2xs hover:shadow-xs active:scale-[0.98] cursor-pointer"
+            className="flex flex-col items-center justify-start p-3.5 rounded-xl border border-slate-200 hover:border-[#00B96B] bg-slate-50/70 hover:bg-[#D5F5E7]/40 text-[#07566A] transition-all group shadow-2xs hover:shadow-xs active:scale-[0.98] cursor-pointer"
           >
-            <div className="w-9 h-9 rounded-xl bg-white border border-slate-200 group-hover:border-[#00B96B]/50 flex items-center justify-center text-[#07566A] group-hover:text-[#00B96B] mb-2 shadow-2xs transition-colors">
+            <div className="w-9 h-9 shrink-0 rounded-xl bg-white border border-slate-200 group-hover:border-[#00B96B]/50 flex items-center justify-center text-[#07566A] group-hover:text-[#00B96B] mb-2 shadow-2xs transition-colors">
               <Handshake size={18} />
             </div>
             <span className="text-xs font-bold text-center">Tie-Up Proposal</span>
@@ -1066,31 +1185,25 @@ const SourcingAuditTrails = () => {
             </span>
           </button>
 
-          {/* 4. Portal Link */}
+          {/* 4. Message Dispatch Updater */}
           <button
             type="button"
             onClick={handleOpenPortalLink}
-            className="flex flex-col items-center justify-center p-3.5 rounded-xl border border-slate-200 hover:border-[#00B96B] bg-slate-50/70 hover:bg-[#D5F5E7]/40 text-[#07566A] transition-all group shadow-2xs hover:shadow-xs active:scale-[0.98] cursor-pointer"
+            className="flex flex-col items-center justify-start p-3.5 rounded-xl border border-slate-200 hover:border-[#00B96B] bg-slate-50/70 hover:bg-[#D5F5E7]/40 text-[#07566A] transition-all group shadow-2xs hover:shadow-xs active:scale-[0.98] cursor-pointer"
           >
-            <div className="w-9 h-9 rounded-xl bg-white border border-slate-200 group-hover:border-[#00B96B]/50 flex items-center justify-center text-[#07566A] group-hover:text-[#00B96B] mb-2 shadow-2xs transition-colors">
-              <Link2 size={18} />
+            <div className="w-9 h-9 shrink-0 rounded-xl bg-white border border-slate-200 group-hover:border-[#00B96B]/50 flex items-center justify-center text-[#07566A] group-hover:text-[#00B96B] mb-2 shadow-2xs transition-colors">
+              <Send size={18} />
             </div>
-            <span className="text-xs font-bold text-center">Portal Link</span>
-            <span
-              className={`text-[10px] font-semibold mt-0.5 ${portalLinkSetting.status ? 'text-[#047857]' : 'text-red-600'
-                }`}
-            >
-              {portalLinkSetting.status ? 'Active' : 'Inactive'}
-            </span>
+            <span className="text-xs font-bold text-center">Message Dispatch Updater</span>
           </button>
 
           {/* 5. Conditions Required */}
           <button
             type="button"
             onClick={handleOpenConditionsModal}
-            className="flex flex-col items-center justify-center p-3.5 rounded-xl border border-slate-200 hover:border-[#00B96B] bg-slate-50/70 hover:bg-[#D5F5E7]/40 text-[#07566A] transition-all group shadow-2xs hover:shadow-xs active:scale-[0.98] cursor-pointer"
+            className="flex flex-col items-center justify-start p-3.5 rounded-xl border border-slate-200 hover:border-[#00B96B] bg-slate-50/70 hover:bg-[#D5F5E7]/40 text-[#07566A] transition-all group shadow-2xs hover:shadow-xs active:scale-[0.98] cursor-pointer"
           >
-            <div className="w-9 h-9 rounded-xl bg-white border border-slate-200 group-hover:border-[#00B96B]/50 flex items-center justify-center text-[#07566A] group-hover:text-[#00B96B] mb-2 shadow-2xs transition-colors">
+            <div className="w-9 h-9 shrink-0 rounded-xl bg-white border border-slate-200 group-hover:border-[#00B96B]/50 flex items-center justify-center text-[#07566A] group-hover:text-[#00B96B] mb-2 shadow-2xs transition-colors">
               <CheckSquare size={18} />
             </div>
             <span className="text-xs font-bold text-center">Conditions Required</span>
@@ -1103,9 +1216,9 @@ const SourcingAuditTrails = () => {
           <button
             type="button"
             onClick={handleOpenRemarksModal}
-            className="flex flex-col items-center justify-center p-3.5 rounded-xl border border-slate-200 hover:border-[#00B96B] bg-slate-50/70 hover:bg-[#D5F5E7]/40 text-[#07566A] transition-all group shadow-2xs hover:shadow-xs active:scale-[0.98] cursor-pointer"
+            className="flex flex-col items-center justify-start p-3.5 rounded-xl border border-slate-200 hover:border-[#00B96B] bg-slate-50/70 hover:bg-[#D5F5E7]/40 text-[#07566A] transition-all group shadow-2xs hover:shadow-xs active:scale-[0.98] cursor-pointer"
           >
-            <div className="w-9 h-9 rounded-xl bg-white border border-slate-200 group-hover:border-[#00B96B]/50 flex items-center justify-center text-[#07566A] group-hover:text-[#00B96B] mb-2 shadow-2xs transition-colors">
+            <div className="w-9 h-9 shrink-0 rounded-xl bg-white border border-slate-200 group-hover:border-[#00B96B]/50 flex items-center justify-center text-[#07566A] group-hover:text-[#00B96B] mb-2 shadow-2xs transition-colors">
               <MessageSquare size={18} />
             </div>
             <span className="text-xs font-bold text-center">Remarks</span>
@@ -1285,6 +1398,10 @@ const SourcingAuditTrails = () => {
                             <span className="px-2.5 py-1 text-xs font-extrabold rounded-lg bg-[#EAF8F3] text-[#07566A] border border-[#00B96B]/40 shadow-2xs inline-block">
                               Conditions Updated
                             </span>
+                          ) : hist.eventType === 'message_dispatch_updated' ? (
+                            <span className="px-2.5 py-1 text-xs font-extrabold rounded-lg bg-[#EEF2FF] text-[#1E3A8A] border border-[#60A5FA]/40 shadow-2xs inline-block">
+                              Message dispatch updated
+                            </span>
                           ) : hist.eventType === 'cr_status_update' ? (
                             <span className="px-2.5 py-1 text-xs font-extrabold rounded-lg bg-[#D9FFF0] text-[#047857] border border-[#00D98B]/40 shadow-2xs inline-block">
                               {getCrStatusLabel(hist.crStatus) !== 'NA'
@@ -1381,11 +1498,13 @@ const SourcingAuditTrails = () => {
                         <span className="text-xs text-slate-600">
                           {hist.eventType === 'conditions_update'
                             ? 'Conditions Updated'
-                            : hist.eventType === 'cr_status_update'
-                              ? (getCrStatusLabel(hist.crStatus) !== 'NA'
-                                ? getCrStatusLabel(hist.crStatus)
-                                : hist.description || 'CR Status')
-                              : getStatusLabel('recruitment', hist.status)}
+                            : hist.eventType === 'message_dispatch_updated'
+                              ? 'Message dispatch updated'
+                              : hist.eventType === 'cr_status_update'
+                                ? (getCrStatusLabel(hist.crStatus) !== 'NA'
+                                  ? getCrStatusLabel(hist.crStatus)
+                                  : hist.description || 'CR Status')
+                                : getStatusLabel('recruitment', hist.status)}
                         </span>
                       </td>
                       <td className="py-3.5 px-4 max-w-md">
@@ -2008,90 +2127,194 @@ const SourcingAuditTrails = () => {
         )}
       </Modal>
 
-      {/* 4. PORTAL LINK SETTINGS MODAL */}
+      {/* 4. PORTAL LINK / MESSAGE DISPATCH MODAL */}
       <Modal
         isOpen={isPortalLinkOpen}
         onClose={() => setIsPortalLinkOpen(false)}
-        title="Portal Link Settings"
-        maxWidth="max-w-md"
+        title={portalLinkModalTab === 'messageDispatch' ? 'Eleventis Message Dispatch Updater' : 'Portal Link Settings'}
+        maxWidth={portalLinkModalTab === 'messageDispatch' ? 'max-w-3xl' : 'max-w-md'}
       >
-        <div className="space-y-5 text-slate-800">
-          {/* First row: Portal Link */}
-          <div>
-            {/* <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-1.5">
-              Portal Link
-            </label> */}
-            <div className="flex items-center justify-center">
-              {record?.portalLink ? (
-                <a
-                  href={
-                    /^https?:\/\//i.test(record.portalLink)
-                      ? record.portalLink
-                      : `https://${record.portalLink}`
-                  }
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#00B96B] hover:text-[#00D98B] hover:underline cursor-pointer transition-colors"
-                  title={record.portalLink}
-                >
-                  <ExternalLink size={15} className="text-[#00B96B]" />
-                  <span>{portalLinkForm.name}</span>
-                </a>
-              ) : (
-                <span className="text-sm font-semibold text-slate-400">
-                  No portal link available for this record
-                </span>
-              )}
-            </div>
-          </div>
-
-          {/* Second row: Status toggle */}
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-1">
-                Status
-              </label>
-              <span
-                className={`text-xs font-extrabold uppercase tracking-wider ${portalLinkForm.status ? 'text-[#047857]' : 'text-red-600'
-                  }`}
-              >
-                {portalLinkForm.status ? 'Active' : 'Inactive'}
-              </span>
-            </div>
+        <div className="space-y-4 text-slate-800">
+          <div className="flex items-center gap-1 border-b border-slate-200">
             <button
               type="button"
-              onClick={() =>
-                setPortalLinkForm((f) => ({ ...f, status: f.status ? 0 : 1 }))
-              }
-              className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-200 cursor-pointer ${portalLinkForm.status ? 'bg-[#00B96B]' : 'bg-red-500'
+              onClick={() => setPortalLinkModalTab('messageDispatch')}
+              className={`px-3 py-2 text-xs font-extrabold uppercase tracking-wider border-b-2 transition-all ${portalLinkModalTab === 'messageDispatch'
+                ? 'border-[#00B96B] text-[#047857]'
+                : 'border-transparent text-slate-500 hover:text-slate-700'
                 }`}
-              aria-label="Toggle Portal Link status"
             >
-              <span
-                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${portalLinkForm.status ? 'translate-x-6' : 'translate-x-1'
-                  }`}
-              />
+              Message Dispatch
+            </button>
+            <button
+              type="button"
+              onClick={() => setPortalLinkModalTab('portalLink')}
+              className={`px-3 py-2 text-xs font-extrabold uppercase tracking-wider border-b-2 transition-all ${portalLinkModalTab === 'portalLink'
+                ? 'border-[#00B96B] text-[#047857]'
+                : 'border-transparent text-slate-500 hover:text-slate-700'
+                }`}
+            >
+              Portal Link
             </button>
           </div>
 
-          {/* Bottom row: Save / Cancel */}
-          <div className="flex items-center space-x-3 pt-2">
-            <button
-              onClick={() => setIsPortalLinkOpen(false)}
-              disabled={savingPortalLink}
-              className="flex-1 py-2.5 bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 rounded-xl text-xs font-bold shadow-sm disabled:opacity-50"
-            >
-              Cancel
-            </button>
-            <button
-              onClick={handleSavePortalLink}
-              disabled={savingPortalLink}
-              className="flex-1 flex items-center justify-center gap-1.5 py-2.5 bg-gradient-to-r from-[#00D98B] to-[#00B96B] hover:from-[#00E99A] hover:to-[#00D98B] text-[#07566A] font-extrabold text-xs rounded-xl shadow-[0_4px_14px_rgba(0,217,139,0.3)] transition-all uppercase tracking-wider disabled:opacity-50"
-            >
-              {savingPortalLink ? <Spinner size="small" /> : null}
-              <span>Save</span>
-            </button>
-          </div>
+          {portalLinkModalTab === 'messageDispatch' ? (
+            <div className="space-y-4">
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-1.5">Sender Name *</label>
+                <input
+                  type="text"
+                  placeholder="Enter sender name"
+                  value={messageDispatchForm.senderName}
+                  onChange={(e) => setMessageDispatchForm((prev) => ({ ...prev, senderName: e.target.value }))}
+                  className="w-full px-3.5 py-2.5 bg-slate-50/70 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:border-brand-800 focus:ring-1 focus:ring-brand-800 text-xs"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-1.5">Choose a Template *</label>
+                <select
+                  value={messageDispatchForm.templateKey}
+                  onChange={(e) => setMessageDispatchForm((prev) => ({ ...prev, templateKey: e.target.value }))}
+                  className="w-full px-3.5 py-2.5 bg-slate-50/70 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:border-brand-800 focus:ring-1 focus:ring-brand-800 text-xs"
+                >
+                  <option value="">Select a template</option>
+                  {MESSAGE_DISPATCH_TEMPLATES.map((template) => (
+                    <option key={template.key} value={template.key}>{template.label}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-3">
+                <button
+                  type="button"
+                  onClick={handleLoadMessageTemplate}
+                  className="flex-1 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-bold shadow-sm transition-all"
+                >
+                  Load Template
+                </button>
+                <button
+                  type="button"
+                  onClick={handleClearMessage}
+                  className="flex-1 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-bold shadow-sm transition-all"
+                >
+                  Clear Message
+                </button>
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-1.5">
+                  Message Content (editable)
+                </label>
+                <textarea
+                  rows={12}
+                  value={messageDispatchForm.message}
+                  onChange={(e) => setMessageDispatchForm((prev) => ({ ...prev, message: e.target.value }))}
+                  placeholder="Load a template or write your message..."
+                  className="w-full px-3.5 py-3 bg-slate-50/70 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:border-brand-800 focus:ring-1 focus:ring-brand-800 text-xs leading-relaxed resize-y"
+                />
+              </div>
+
+              <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-3 pt-4 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setIsPortalLinkOpen(false)}
+                  disabled={savingMessageDispatch}
+                  className="w-full sm:flex-1 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 rounded-xl text-xs font-bold shadow-sm disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleMarkMessageDispatchDone}
+                  disabled={!canMarkMessageDispatchDone}
+                  className="w-full sm:flex-1 flex items-center justify-center gap-1.5 py-2.5 bg-gradient-to-r from-[#00D98B] to-[#00B96B] hover:from-[#00E99A] hover:to-[#00D98B] text-[#07566A] font-extrabold text-xs rounded-xl shadow-[0_4px_14px_rgba(0,217,139,0.3)] transition-all uppercase tracking-wider disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {savingMessageDispatch ? <Spinner size="small" /> : null}
+                  <span>{savingMessageDispatch ? 'Saving...' : 'Mark as done'}</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-5">
+              {/* First row: Portal Link */}
+              <div>
+                {/* <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-1.5">
+                  Portal Link
+                </label> */}
+                <div className="flex items-center justify-center">
+                  {record?.portalLink ? (
+                    <a
+                      href={
+                        /^https?:\/\//i.test(record.portalLink)
+                          ? record.portalLink
+                          : `https://${record.portalLink}`
+                      }
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#00B96B] hover:text-[#00D98B] hover:underline cursor-pointer transition-colors"
+                      title={record.portalLink}
+                    >
+                      <ExternalLink size={15} className="text-[#00B96B]" />
+                      <span>{portalLinkForm.name}</span>
+                    </a>
+                  ) : (
+                    <span className="text-sm font-semibold text-slate-400">
+                      No portal link available for this record
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Second row: Status toggle */}
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 uppercase tracking-wide mb-1">
+                    Status
+                  </label>
+                  <span
+                    className={`text-xs font-extrabold uppercase tracking-wider ${portalLinkForm.status ? 'text-[#047857]' : 'text-red-600'
+                      }`}
+                  >
+                    {portalLinkForm.status ? 'Active' : 'Inactive'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPortalLinkForm((f) => ({ ...f, status: f.status ? 0 : 1 }))
+                  }
+                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors duration-200 cursor-pointer ${portalLinkForm.status ? 'bg-[#00B96B]' : 'bg-red-500'
+                    }`}
+                  aria-label="Toggle Portal Link status"
+                >
+                  <span
+                    className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform duration-200 ${portalLinkForm.status ? 'translate-x-6' : 'translate-x-1'
+                      }`}
+                  />
+                </button>
+              </div>
+
+              {/* Bottom row: Save / Cancel */}
+              <div className="flex items-center space-x-3 pt-2">
+                <button
+                  onClick={() => setIsPortalLinkOpen(false)}
+                  disabled={savingPortalLink}
+                  className="flex-1 py-2.5 bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 rounded-xl text-xs font-bold shadow-sm disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleSavePortalLink}
+                  disabled={savingPortalLink}
+                  className="flex-1 flex items-center justify-center gap-1.5 py-2.5 bg-gradient-to-r from-[#00D98B] to-[#00B96B] hover:from-[#00E99A] hover:to-[#00D98B] text-[#07566A] font-extrabold text-xs rounded-xl shadow-[0_4px_14px_rgba(0,217,139,0.3)] transition-all uppercase tracking-wider disabled:opacity-50"
+                >
+                  {savingPortalLink ? <Spinner size="small" /> : null}
+                  <span>Save</span>
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </Modal>
 
@@ -2105,7 +2328,7 @@ const SourcingAuditTrails = () => {
         <div className="space-y-4 text-slate-800">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 pb-2 border-b border-slate-100">
             <p className="text-xs text-slate-500">
-              Select one condition for record <strong className="text-slate-800">{record?.idnumber}</strong>. The selected condition requires a reason (and a deadline for On Hold).
+              Select any number of conditions for record <strong className="text-slate-800">{record?.idnumber}</strong>. Each selected condition requires a reason (and a deadline for On Hold).
             </p>
             <div className="flex items-center space-x-2 text-xs">
               <span className="text-[11px] text-slate-400">
@@ -2114,7 +2337,7 @@ const SourcingAuditTrails = () => {
                   {selectedConditionLabel || 'None'}
                 </strong>
               </span>
-              {selectedConditionKey && (
+              {enabledConditionKeys.length > 0 && (
                 <button
                   type="button"
                   onClick={handleClearAllConditions}
@@ -2126,22 +2349,22 @@ const SourcingAuditTrails = () => {
             </div>
           </div>
 
-          {/* Eight Toggle Switches in Two Columns (single column on mobile) */}
+          {/* Toggle Switches in Two Columns (single column on mobile) */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[60vh] overflow-y-auto pr-1">
             {ANALYTICS_CONDITIONS.map((cond) => {
-              const isSelected = selectedConditionKey === cond.key;
+              const isEnabled = enabledConditionKeys.includes(cond.key);
               return (
                 <div
                   key={cond.key}
                   onClick={() => handleToggleCondition(cond.key)}
-                  className={`p-3 rounded-xl border transition-all cursor-pointer ${isSelected
+                  className={`p-3 rounded-xl border transition-all cursor-pointer ${isEnabled
                     ? 'bg-[#EAF8F3] border-[#00B96B] shadow-2xs'
                     : 'bg-slate-50/70 border-slate-200 hover:bg-slate-50 hover:border-slate-300'
                     }`}
                 >
                   <div className="flex items-center justify-between gap-3">
                     <div className="overflow-hidden min-w-0">
-                      <span className={`text-xs font-bold block truncate ${isSelected ? 'text-[#07566A]' : 'text-slate-800'}`}>
+                      <span className={`text-xs font-bold block truncate ${isEnabled ? 'text-[#07566A]' : 'text-slate-800'}`}>
                         {cond.label}
                       </span>
                       <span className="text-[10px] text-slate-400 block truncate mt-0.5">
@@ -2149,34 +2372,34 @@ const SourcingAuditTrails = () => {
                       </span>
                     </div>
 
-                    {/* Single-select (radio-style) Toggle Switch Button */}
+                    {/* Multi-select Toggle Switch Button */}
                     <button
                       type="button"
                       role="switch"
-                      aria-checked={isSelected}
+                      aria-checked={isEnabled}
                       onClick={(e) => {
                         e.stopPropagation();
                         handleToggleCondition(cond.key);
                       }}
-                      className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${isSelected ? 'bg-[#00B96B]' : 'bg-slate-300'
+                      className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${isEnabled ? 'bg-[#00B96B]' : 'bg-slate-300'
                         }`}
                     >
                       <span
                         aria-hidden="true"
-                        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${isSelected ? 'translate-x-5' : 'translate-x-0'
+                        className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${isEnabled ? 'translate-x-5' : 'translate-x-0'
                           }`}
                       />
                     </button>
                   </div>
 
-                  {isSelected && (
+                  {isEnabled && (
                     <div className="mt-3 pt-3 border-t border-[#00B96B]/20" onClick={(e) => e.stopPropagation()}>
                       <label className="block text-[11px] font-bold text-slate-600 mb-1">
                         Reason <span className="text-red-500">*</span>
                       </label>
                       <textarea
                         value={conditionDrafts[cond.key]?.reason || ''}
-                        onChange={(e) => handleReasonChange(e.target.value)}
+                        onChange={(e) => handleReasonChange(cond.key, e.target.value)}
                         placeholder={`Enter reason for ${cond.label}`}
                         rows={2}
                         className={`w-full px-3 py-2 bg-white border rounded-xl text-slate-800 text-xs focus:outline-none focus:ring-1 ${reasonErrors[cond.key]
@@ -2189,7 +2412,7 @@ const SourcingAuditTrails = () => {
                       )}
 
                       {/* Mandatory On-Hold Deadline Date Picker (shown only when On Hold is enabled) */}
-                      {cond.key === 'onHold' && (
+                      {cond.key === 'onHold' && cond.enabled && (
                         <div className="mt-3 p-3 bg-amber-50/90 border border-amber-300 rounded-xl space-y-2">
                           <div className="flex items-center space-x-2 text-amber-900">
                             <Calendar size={15} className="text-amber-600 flex-shrink-0" />

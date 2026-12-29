@@ -113,6 +113,12 @@ export const ANALYTICS_CONDITION_LABELS = ANALYTICS_CONDITIONS.reduce((acc, cond
 
 export const getAnalyticsConditionLabel = (key) => ANALYTICS_CONDITION_LABELS[key] || key;
 
+export const getEnabledConditionLabels = (record) => {
+  const enabled = (record?.conditionChecklist || []).filter((entry) => entry.enabled);
+  if (enabled.length === 0) return '-';
+  return enabled.map((entry) => ANALYTICS_CONDITION_LABELS[entry.key] || entry.key).join(', ');
+};
+
 /**
  * Safely convert any status input (number, string, label, condition key) to numeric code (1-11)
  * Returns null if not mapped or invalid

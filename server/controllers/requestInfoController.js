@@ -81,6 +81,11 @@ const updateCrStatus = asyncHandler(async (req, res) => {
   res.json(record);
 });
 
+const addMessageDispatch = asyncHandler(async (req, res) => {
+  const record = await requestInfoService.addMessageDispatch(req.params.id, req.body, req.user.name);
+  res.json(record);
+});
+
 const streamAnalyticsDocument = asyncHandler(async (req, res) => {
   const download = req.query.download === '1' || req.query.download === 'true';
   const docType = req.params.docType;
@@ -117,6 +122,7 @@ module.exports = {
   updateConditions,
   updateRemarks,
   updateCrStatus,
+  addMessageDispatch,
   streamAnalyticsDocument,
   deleteAnalyticsDocumentHandler,
   deleteStatusHistory,

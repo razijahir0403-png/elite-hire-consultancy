@@ -67,7 +67,6 @@ const prepareConditionChecklist = (items) => {
   }
 
   const byKey = new Map();
-  const enabledKeys = new Set();
 
   items.forEach((item) => {
     if (!item || !ANALYTICS_CONDITION_KEYS.includes(item.key)) {
@@ -77,19 +76,14 @@ const prepareConditionChecklist = (items) => {
     const reason = String(item.reason || '').trim();
 
     if (enabled) {
-      enabledKeys.add(item.key);
       if (!reason) {
         throw new AppError(`Reason is mandatory for "${getAnalyticsConditionLabel(item.key)}" condition.`, 400);
       }
     }
 
-    // Only the single selected condition is persisted with a reason; disabled conditions are cleared.
+    // Enabled conditions are persisted with their reasons; disabled conditions are cleared.
     byKey.set(item.key, { key: item.key, enabled, reason: enabled ? reason : '', updatedAt: new Date() });
   });
-
-  if (enabledKeys.size > 1) {
-    throw new AppError('Only one condition can be enabled at a time.', 400);
-  }
 
   return ANALYTICS_CONDITIONS.map((condition) => byKey.get(condition.key) || {
     key: condition.key,
@@ -515,7 +509,7 @@ const getStatusHistory = async (id, { all = false } = {}) => {
   const filtered = all
     ? history
     : history.filter(
-        (item) => isWorkflowStatusHistory(item) || item?.eventType === 'cr_status_update' || item?.eventType === 'conditions_update'
+        (item) => isWorkflowStatusHistory(item) || item?.eventType === 'cr_status_update' || item?.eventType === 'conditions_update' || item?.eventType === 'message_dispatch_updated'
       );
   const mapped = filtered.map((item) => {
     const raw = item.toObject ? item.toObject() : { ...item };
@@ -1135,6 +1129,40 @@ const deleteStatusHistory = async (id, historyId) => {
   return { success: true, message: 'Audit history record deleted successfully.' };
 };
 
+const addMessageDispatch = async (id, payload = {}, editorName) => {
+  const record = await RequestInfo.findById(id);
+  if (!record) throw new AppError('Record not found', 404);
+
+  const senderName = String(payload.senderName || '').trim();
+  const templateName = String(payload.templateName || '').trim();
+  const messageContent = payload.messageContent ?? '';
+
+  if (!senderName) throw new AppError('Sender name is required.', 400);
+  if (!templateName) throw new AppError('Template is required.', 400);
+  if (!String(messageContent).trim()) throw new AppError('Message content is required.', 400);
+
+  const description = `Sender Name: ${senderName}\n\n${messageContent}`;
+
+  record.statusHistory = record.statusHistory || [];
+  record.statusHistory.push({
+    status: record.status || 0,
+    description,
+    eventType: 'message_dispatch_updated',
+    updatedBy: editorName,
+    updatedOn: new Date(),
+    senderName,
+    templateName,
+    messageContent,
+    requestId: record._id,
+  });
+
+  record.updatedBy = editorName;
+  record.updatedOn = new Date();
+
+  const saved = await record.save();
+  return normalizeRequestRecord(saved);
+};
+
 module.exports = {
   getRequestInfos,
   getRequestInfoById,
@@ -1149,6 +1177,7 @@ module.exports = {
   updateConditions,
   updateRemarks,
   updateCrStatus,
+  addMessageDispatch,
   streamAnalyticsDocument,
   deleteAnalyticsDocument,
   deleteStatusHistory,
